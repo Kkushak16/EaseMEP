@@ -142,6 +142,18 @@ namespace SmartMepRouter.UI.ViewModels
             set { SetField(ref _selectAfterGenerate, value); }
         }
 
+        /// <summary>Gravity-drain slope for pipes in percent (0 = level). Clamped to 0–10 %.</summary>
+        public double PipeSlopePercent
+        {
+            get => _pipeSlopePercent;
+            set
+            {
+                double v = double.IsNaN(value) || double.IsInfinity(value) || value < 0 ? 0.0 : System.Math.Min(value, 10.0);
+                if (SetField(ref _pipeSlopePercent, v)) InvalidatePreview();
+            }
+        }
+        private double _pipeSlopePercent;
+
         /// <summary>Insulation / lining thickness in millimetres added around the run (0 or more).</summary>
         public double InsulationMm
         {
@@ -359,6 +371,7 @@ namespace SmartMepRouter.UI.ViewModels
                 SelectedDiscipline = disc;
             SelectedAllowedBends = s.Allow45DegreeBends ? Bends45And90 : Bends90Only;
             InsulationMm = s.InsulationMm;
+            PipeSlopePercent = s.PipeSlopePercent;
             IncludeExistingMep = s.IncludeExistingMep;
             IncludeKeepOutZones = s.IncludeKeepOutZones;
             IncludeLinks = s.IncludeLinks;
@@ -378,6 +391,7 @@ namespace SmartMepRouter.UI.ViewModels
             Discipline = SelectedDiscipline.ToString(),
             Allow45DegreeBends = Allow45DegreeBends,
             InsulationMm = InsulationMm,
+            PipeSlopePercent = PipeSlopePercent,
             IncludeExistingMep = IncludeExistingMep,
             IncludeKeepOutZones = IncludeKeepOutZones,
             IncludeLinks = IncludeLinks,

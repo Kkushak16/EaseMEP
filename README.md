@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Autodesk%20Revit%202024--2027-blue?style=for-the-badge&logo=autodesk" alt="Revit 2024-2027" />
   <img src="https://img.shields.io/badge/.NET%20Framework-4.8%20%7C%208.0-purple?style=for-the-badge&logo=dotnet" alt=".NET 4.8 / 8.0" />
-  <img src="https://img.shields.io/badge/Core%20Tests-107%20Passed%20(100%25)-success?style=for-the-badge&logo=checkmarx" alt="Tests 107 Passed" />
+  <img src="https://img.shields.io/badge/Core%20Tests-113%20Passed%20(100%25)-success?style=for-the-badge&logo=checkmarx" alt="Tests 113 Passed" />
   <img src="https://img.shields.io/badge/Benchmark%20Success-53%2F53%20(100%25)-brightgreen?style=for-the-badge" alt="Benchmark 100%" />
   <img src="https://img.shields.io/badge/Collisions-0-brightgreen?style=for-the-badge" alt="0 Collisions" />
   <img src="https://img.shields.io/badge/Paper%20Gate-GO%20(Auton%20in%20Constr)-orange?style=for-the-badge" alt="Paper Gate GO" />
@@ -178,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 -RevitVersion 2027
 # Build solution across both net48 and net8.0-windows targets
 dotnet build SmartMepRouter.sln -c Debug
 
-# Run all 107 automated unit tests
+# Run all 113 automated unit tests
 dotnet test SmartMepRouter.sln
 
 # Run 53-scene automated benchmark suite
@@ -202,6 +202,7 @@ Open the **EaseMEP** tab. It has three panels:
 | Routing | **Connect to Main** | Pick a main duct or pipe, then select any number of terminals (air terminals, fixtures, equipment, open ends). Each gets a clash-free branch that arrives square to the main and is joined with a takeoff or tee. Failed terminals are listed and selected; the rest are one undo step. |
 | Coordination | **Clash Check** | Checks the selected runs (or all runs in the active view) against columns and beams in the host and links, and lists wall/floor penetrations that need sleeves. |
 | Coordination | **Auto Sleeves** | Places a sleeve wherever the selected runs (or all runs in the view) pass through a wall or floor, in the host or a loaded link, using the exact wall/floor solids. Sized to run + insulation + 25 mm gap, floor sleeves stand 50 mm proud, marked `SLV-###` with the size in Comments. Re-running skips sleeved penetrations. Optional: cut openings in host walls/floors. |
+| Coordination | **Auto Hangers** | Places hangers along horizontal runs at standard maximum spacing (pipes by size per MSS SP-58, ducts 3.0 m / 2.4 m SMACNA, trays 2.0 m, conduit 3.0 m), one within 450 mm of each end. Rods are measured by ray cast to the floor, beam or roof above (host or linked), max 3 m. Marked `HGR-###`, rod length in Comments; re-running skips supported runs. |
 | Coordination | **Open Ends** | Selects every duct, pipe, tray, conduit, fitting and accessory that has an unconnected end. |
 | Coordination | **Keep-Out Zone** | Drag a rectangle in a plan view to reserve a no-go volume that the router avoids. |
 | Help | **About** | Quick-start guide and the location of the settings and logs. |
@@ -273,3 +274,7 @@ Designed and built under clean-room engineering rules.
 ## In-Revit integration test
 
 `scripts/revit-selftest.ps1` builds everything, copies the Snowdon Towers HVAC sample (plus its linked architecture/structure) to `%TEMP%\easemep-selftest`, starts Revit with a temporary test add-in, builds test scenes next to the model, runs Connect to Main (duct + pipe), Auto Sleeves (test scene + the whole real model incl. links) and a route over a wall, prints PASS/FAIL lines and exits Revit. The sample is never saved, and the temporary manifest is removed afterwards. Close Revit before running it, and click "Load Once" when Revit asks about the unsigned add-ins.
+
+### Sloped gravity pipes
+
+Set **Pipe Slope (gravity)** in the Smart Route dialog (shown for pipes; Quick Route and Batch Route reuse it). Every horizontal leg then falls at that slope towards the lower connector and the vertical drops absorb the rest of the height difference. A route that would have to rise, or ends too close in height for the required fall, is rejected with the fall it needs.

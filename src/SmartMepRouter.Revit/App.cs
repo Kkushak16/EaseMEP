@@ -49,6 +49,9 @@ namespace SmartMepRouter.Revit
                 Add(coordination, asm, "EaseMEP_AutoSleeves", "Auto\nSleeves", Ns + "AutoSleevesCommand", "◎", Color.FromRgb(0x65, 0xA3, 0x0D),
                     "Place a sleeve wherever the selected runs (or all runs in the view) pass through a wall or floor, including linked models.",
                     "Sleeves are sized to the run + insulation + 25 mm gap, marked SLV-### with the size in Comments. Already-sleeved penetrations are skipped, so re-run it after changes. Optionally cuts openings in host walls and floors.");
+                Add(coordination, asm, "EaseMEP_AutoHangers", "Auto\nHangers", Ns + "AutoHangersCommand", "⊥", Color.FromRgb(0x92, 0x40, 0x0E),
+                    "Place hangers along the selected horizontal runs (or all runs in the view) at standard spacing, with rods up to the slab or beam above.",
+                    "Spacing: pipes by size (MSS SP-58), ducts 3.0 m (SMACNA), trays 2.0 m, conduit 3.0 m; one hanger near each end. Rod length is measured to the real structure, including linked models. Marked HGR-### with the rod length in Comments; re-running skips supported runs.");
                 Add(coordination, asm, "EaseMEP_OpenEnds", "Open\nEnds", Ns + "OpenConnectorsCommand", "○", Color.FromRgb(0xD9, 0x77, 0x06),
                     "Find and select every duct, pipe, tray, conduit, fitting and accessory with an unconnected end in the active view or selection.",
                     "Open ends break system calculations and schedules; run this before issuing the model.");

@@ -70,7 +70,7 @@ namespace SmartMepRouter.RevitSelfTest
             foreach (RibbonPanel p in panels)
                 Line($"ribbon panel '{p.Name}': {string.Join(", ", p.GetItems().Select(i => i.ItemText.Replace("\n", " ")))}");
             Check(panels.Count == 3, $"EaseMEP tab has 3 panels (found {panels.Count})");
-            Check(panels.Sum(p => p.GetItems().Count) == 9, $"9 ribbon buttons (found {panels.Sum(p => p.GetItems().Count)})");
+            Check(panels.Sum(p => p.GetItems().Count) == 10, $"10 ribbon buttons (found {panels.Sum(p => p.GetItems().Count)})");
 
             // 2. Open a copy of the sample model.
             string model = Environment.GetEnvironmentVariable("EASEMEP_SELFTEST_MODEL")!;
@@ -86,7 +86,10 @@ namespace SmartMepRouter.RevitSelfTest
                 TestConnectPipe(doc, scene);
                 TestSleeves(doc, scene);
                 TestRouteOverWall(doc, scene);
+                TestHangers(doc, scene);
+                TestSlopedDrain(doc, scene);
                 TestRealModelSleeves(doc, scene);
+                TestRealModelHangers(doc, scene);
             }
             finally
             {
@@ -203,6 +206,97 @@ namespace SmartMepRouter.RevitSelfTest
             Check(r.Warnings.Count == 0, "no sleeve failures on the real model");
             int linked = r.Lines.Count(l => l.Contains("through linked"));
             Line($"  sleeves through linked elements: {linked}");
+        }
+
+        private static void TestHangers(Document doc, Scene s)
+        {
+            Line("— Auto Hangers (test scene) —");
+            var runs = s.HangerRuns.Select(id => (MEPCurve)doc.GetElement(id)).ToList();
+            HangerReport r = HangerService.Place(doc, runs, new HangerOptions());
+            foreach (string l in r.Lines) Line("  " + l);
+            foreach (string w in r.Warnings) Line("  warning: " + w);
+            int expected = runs.Count == 2 ? 7 : 3; // 6.1 m duct @3.0 m -> 3, 9.1 m DN50 pipe @3.0 m -> 4
+            Check(r.Placed == expected, $"{expected} hangers placed ({r.Placed}, no structure {r.NoStructure})");
+
+            double slabBottom = doc.GetElement(s.SlabAbove).get_BoundingBox(null).Min.Z;
+            int i = 0;
+            foreach (MEPCurve run in runs)
+            {
+                var line = (Autodesk.Revit.DB.Line)((LocationCurve)run.Location).Curve;
+                double top = line.GetEndPoint(0).Z + HangerService.Section.Of(run).HalfHeight;
+                int n = run is Duct ? 3 : 4;
+                for (int k = 0; k < n && i < r.RodLengthsFeet.Count; k++, i++)
+                {
+                    double err = Math.Abs(r.RodLengthsFeet[i] - (slabBottom - top)) * 304.8;
+                    Check(err < 5, $"rod {i + 1} length {r.RodLengthsFeet[i] * 304.8:F0} mm reaches the slab (error {err:F1} mm)");
+                }
+            }
+
+            HangerReport again = HangerService.Place(doc, runs, new HangerOptions());
+            Check(again.Placed == 0 && again.AlreadySupported == runs.Count, $"re-run is idempotent (placed {again.Placed}, skipped {again.AlreadySupported})");
+        }
+
+        private static void TestSlopedDrain(Document doc, Scene s)
+        {
+            Line("— Sloped drain (2 %) —");
+            if (s.SlopeA == ElementId.InvalidElementId) { Line("SKIP no pipe types"); return; }
+            Connector a = OpenEndNearest(doc, s.SlopeA, s.SlopeB)!;
+            Connector b = OpenEndNearest(doc, s.SlopeB, s.SlopeA)!;
+            var start = new PickedConnector(s.SlopeA, a.Id, ConnectorReader.FromConnector(a, s.SlopeA)!, "A");
+            var end = new PickedConnector(s.SlopeB, b.Id, ConnectorReader.FromConnector(b, s.SlopeB)!, "B");
+            RouteSettings settings = Settings().ForConnector(start.Info);
+            settings.PipeSlopePercent = 2;
+            PreparedRoute prepared = RouteEngine.Prepare(doc, start, end, settings);
+            RouteOutcome outcome = RouteEngine.Solve(prepared, CancellationToken.None);
+            Line("  " + string.Join(" ", outcome.Messages));
+            Check(outcome.Success, "sloped route found");
+            if (!outcome.Success) return;
+            DuctCreationResult built = RouteEngine.Build(doc, prepared, outcome.Path);
+            Check(built.Success, $"sloped route built ({built.DuctIds.Count} pipes, {built.FittingIds.Count} fittings) {built.ErrorMessage}");
+            if (!built.Success) return;
+
+            double minSlope = double.MaxValue;
+            bool rises = false;
+            XYZ flowFrom = a.Origin;
+            foreach (ElementId id in built.DuctIds)
+            {
+                var l = (Autodesk.Revit.DB.Line)((LocationCurve)doc.GetElement(id).Location).Curve;
+                XYZ p0 = l.GetEndPoint(0), p1 = l.GetEndPoint(1);
+                double h = Math.Sqrt(Math.Pow(p1.X - p0.X, 2) + Math.Pow(p1.Y - p0.Y, 2));
+                if (h < 0.05) continue; // vertical drop
+                minSlope = Math.Min(minSlope, Math.Abs(p1.Z - p0.Z) / h);
+            }
+            foreach (ElementId id in built.DuctIds)
+            {
+                var l = (Autodesk.Revit.DB.Line)((LocationCurve)doc.GetElement(id).Location).Curve;
+                // Each pipe must be no higher at its downstream end (nearer B) than upstream.
+                XYZ p0 = l.GetEndPoint(0), p1 = l.GetEndPoint(1);
+                XYZ up = p0.DistanceTo(b.Origin) > p1.DistanceTo(b.Origin) ? p0 : p1;
+                XYZ down = up == p0 ? p1 : p0;
+                if (down.Z > up.Z + 1e-6) rises = true;
+            }
+            Check(minSlope >= 0.02 - 1e-4, $"every horizontal pipe falls at least 2 % (min {minSlope:P2})");
+            Check(!rises, "no pipe rises towards the outlet");
+            Check(a.IsConnected && b.IsConnected, "both drain ends linked");
+        }
+
+        private static void TestRealModelHangers(Document doc, Scene s)
+        {
+            Line("— Auto Hangers on the real sample model (host + links) —");
+            var exclude = new HashSet<ElementId>(s.AllCreated);
+            var runs = new FilteredElementCollector(doc)
+                .WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_DuctCurves, BuiltInCategory.OST_PipeCurves }))
+                .WhereElementIsNotElementType()
+                .OfType<MEPCurve>()
+                .Where(c => !exclude.Contains(c.Id))
+                .ToList();
+            var sw = Stopwatch.StartNew();
+            HangerReport r = HangerService.Place(doc, runs, new HangerOptions());
+            Line($"  {runs.Count} runs in {sw.ElapsedMilliseconds} ms: placed {r.Placed} on {r.RunsSupported} runs, vertical {r.SkippedVertical}, no structure {r.NoStructure}, warnings {r.Warnings.Count}");
+            foreach (string l in r.Lines.Take(4)) Line("  " + l);
+            foreach (string w in r.Warnings.Take(5)) Line("  warning: " + w);
+            Check(r.Placed > 0 && r.Warnings.Count == 0, "hangers placed on the real model without failures");
+            Check(r.RodLengthsFeet.All(x => x > 0 && x <= 3000 / 304.8), "all rod lengths within 0–3000 mm");
         }
 
         // ── Helpers ────────────────────────────────────────────────────────────────────────────

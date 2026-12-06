@@ -18,6 +18,9 @@ namespace SmartMepRouter.RevitSelfTest
         public List<ElementId> SleeveRuns = new List<ElementId>();
         public ElementId RouteA = ElementId.InvalidElementId, RouteB = ElementId.InvalidElementId, LowWall = ElementId.InvalidElementId;
         public List<ElementId> AllCreated = new List<ElementId>();
+        public ElementId SlabAbove = ElementId.InvalidElementId;
+        public List<ElementId> HangerRuns = new List<ElementId>();
+        public ElementId SlopeA = ElementId.InvalidElementId, SlopeB = ElementId.InvalidElementId;
 
         private static double Mm(double mm) => mm / 304.8;
 
@@ -121,6 +124,26 @@ namespace SmartMepRouter.RevitSelfTest
                 s.AllCreated.Add(low.Id);
                 s.RouteA = Rect(P(100, 0, 3), P(105, 0, 3), 300, 200);
                 s.RouteB = Rect(P(120, 0, 3), P(115, 0, 3), 300, 200);
+
+                // Auto Hangers: a 16 ft slab over a duct and a pipe.
+                var slabLoop = CurveLoop.Create(new List<Curve>
+                {
+                    Line.CreateBound(P(-5, -25, 0), P(60, -25, 0)), Line.CreateBound(P(60, -25, 0), P(60, -10, 0)),
+                    Line.CreateBound(P(60, -10, 0), P(-5, -10, 0)), Line.CreateBound(P(-5, -10, 0), P(-5, -25, 0))
+                });
+                Floor slab = Floor.Create(doc, new List<CurveLoop> { slabLoop }, floorType, level.Id);
+                slab.get_Parameter(BuiltInParameter.FLOOR_HEIGHTABOVELEVEL_PARAM).Set(16.0);
+                s.SlabAbove = slab.Id;
+                s.AllCreated.Add(slab.Id);
+                s.HangerRuns.Add(Rect(P(0, -15, 12), P(20, -15, 12), 600, 300));
+                if (s.PipeMain != ElementId.InvalidElementId) s.HangerRuns.Add(PipeRun(P(0, -18, 11), P(30, -18, 11), 50));
+
+                // Sloped drain: high stub facing +X, low stub 3 ft down facing -X, offset sideways.
+                if (s.PipeMain != ElementId.InvalidElementId)
+                {
+                    s.SlopeA = PipeRun(P(130, 0, 6), P(132, 0, 6), 100);
+                    s.SlopeB = PipeRun(P(160, 10, 3), P(158, 10, 3), 100);
+                }
 
                 TransactionStatus st = t.Commit();
                 SelfTestApp.Check(st == TransactionStatus.Committed, $"test scene built ({s.AllCreated.Count} elements) {string.Join("; ", failures.ErrorDescriptions)}");

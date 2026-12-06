@@ -25,6 +25,8 @@ namespace SmartMepRouter.Revit.Commands
                     "Connect to Main — pick a main, select terminals: branches + takeoffs/tees in one go.\n" +
                     "Clash Check — runs vs. columns/beams (host + links) and wall/floor penetrations.\n" +
                     "Auto Sleeves — sleeves (and optional openings) at every wall/floor penetration.\n" +
+                    "Auto Hangers — supports at standard spacing, rods measured to the structure above.\n" +
+                    "Pipe slope — set 'Pipe Slope (gravity)' in Smart Route; Quick/Batch Route use it too.\n" +
                     "Open Ends — selects every MEP element with an unconnected end.\n" +
                     "Keep-Out Zone — drag a rectangle in plan to reserve a no-go volume.\n\n" +
                     "Every route is re-checked for collisions before creation, and failures roll the model back unchanged.",

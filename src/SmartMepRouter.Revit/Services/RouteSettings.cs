@@ -13,6 +13,8 @@ namespace SmartMepRouter.Revit.Services
         public bool PreferShortest { get; set; }
         public double ClearanceMm { get; set; } = 100.0;
         public double InsulationMm { get; set; } = 25.0;
+        /// <summary>Gravity-drain slope for pipes in percent; 0 = level.</summary>
+        public double PipeSlopePercent { get; set; }
         public bool IncludeColumns { get; set; } = true;
         public bool IncludeFraming { get; set; } = true;
         public bool IncludeWalls { get; set; } = true;
@@ -29,6 +31,7 @@ namespace SmartMepRouter.Revit.Services
             PreferShortest = s.Optimization == MainViewModel.OptimizationShortest,
             ClearanceMm = s.ClearanceMarginMm > 0 ? s.ClearanceMarginMm : 100.0,
             InsulationMm = s.InsulationMm >= 0 ? s.InsulationMm : 25.0,
+            PipeSlopePercent = s.PipeSlopePercent > 0 ? System.Math.Min(s.PipeSlopePercent, 10.0) : 0.0,
             IncludeColumns = s.IncludeColumns,
             IncludeFraming = s.IncludeFraming,
             IncludeWalls = s.IncludeWalls,

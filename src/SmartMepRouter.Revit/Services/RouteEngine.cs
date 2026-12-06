@@ -183,6 +183,18 @@ namespace SmartMepRouter.Revit.Services
 
             List<Vec3> aligned = EndpointAligner.Align(result.Points, p.Start.Info.Position, p.End.Info.Position, p.UniformObstacles);
 
+            // Gravity drainage: give every horizontal leg a constant fall towards the lower end.
+            if (p.Settings.Discipline == MepDiscipline.Pipe && p.Settings.PipeSlopePercent > 0)
+            {
+                SlopeResult sloped = SlopeShaper.Apply(aligned, p.Settings.PipeSlopePercent / 100.0);
+                if (!sloped.Success)
+                {
+                    outcome.Messages.Add("Sloped route not possible: " + sloped.Error);
+                    return outcome;
+                }
+                aligned = sloped.Points;
+            }
+
             // R-T2: independent exact collision check before anything reaches the Revit layer.
             CollisionVerificationResult verification = CollisionVerifier.Verify(aligned, p.UniformObstacles);
             if (verification.HasCollisions)
@@ -206,7 +218,8 @@ namespace SmartMepRouter.Revit.Services
             outcome.Success = true;
             outcome.Path = aligned;
             outcome.Messages.Add($"Route solved in {result.SearchTimeMs:F0} ms: {aligned.Count - 1} segments, {PathSimplifier.CountBends(aligned)} elbows, " +
-                                 $"{CoreUnits.FeetToMm(PathSimplifier.ComputeTotalLength(aligned)) / 1000.0:F2} m, 0 collisions");
+                                 $"{CoreUnits.FeetToMm(PathSimplifier.ComputeTotalLength(aligned)) / 1000.0:F2} m, 0 collisions" +
+                                 (p.Settings.Discipline == MepDiscipline.Pipe && p.Settings.PipeSlopePercent > 0 ? $", sloped {p.Settings.PipeSlopePercent:0.##}%" : string.Empty));
             return outcome;
         }
 

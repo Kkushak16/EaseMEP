@@ -18,6 +18,8 @@ namespace SmartMepRouter.UI.Settings
         [DataMember] public string Discipline { get; set; } = "Duct";
         [DataMember] public bool Allow45DegreeBends { get; set; }
         [DataMember] public double InsulationMm { get; set; } = 25.0;
+        /// <summary>Gravity-drain slope for pipes in percent; 0 = level pipes.</summary>
+        [DataMember] public double PipeSlopePercent { get; set; } = 0.0;
         /// <summary>Existing MEP fittings, accessories, trays, conduits and equipment are obstacles.</summary>
         [DataMember] public bool IncludeExistingMep { get; set; } = true;
         /// <summary>Generic models (incl. EaseMEP keep-out zones) are obstacles.</summary>
@@ -42,6 +44,7 @@ namespace SmartMepRouter.UI.Settings
             IsRectangular = true;
             Discipline = "Duct";
             InsulationMm = 25.0;
+            PipeSlopePercent = 0.0;
             IncludeExistingMep = true;
             IncludeKeepOutZones = true;
             IncludeLinks = true;

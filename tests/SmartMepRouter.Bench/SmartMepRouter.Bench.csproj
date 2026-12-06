@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SmartMepRouter.Core\SmartMepRouter.Core.csproj" />
+    <ProjectReference Include="..\..\src\SmartMepRouter.Core.Json\SmartMepRouter.Core.Json.csproj" />
   </ItemGroup>
 
 </Project>

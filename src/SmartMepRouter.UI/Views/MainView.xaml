@@ -161,6 +161,23 @@
           <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
         </StackPanel>
       </DockPanel>
+      <DockPanel LastChildFill="False" Margin="0,4,0,0" ToolTip="Gravity drainage: every horizontal leg falls towards the lower connector. 0 = level pipes.">
+        <DockPanel.Style>
+          <Style TargetType="DockPanel">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsPipeDiscipline}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DockPanel.Style>
+        <TextBlock Text="Pipe Slope (gravity)" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <TextBox Text="{Binding PipeSlopePercent, UpdateSourceTrigger=LostFocus}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
+          <TextBlock Text="%" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
+        </StackPanel>
+      </DockPanel>
       <TextBlock Text="{Binding ClearanceError}" Foreground="{DynamicResource Brush.Status.Error}" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0">
         <TextBlock.Style>
           <Style TargetType="TextBlock">
