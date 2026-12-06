@@ -15,24 +15,7 @@ namespace SmartMepRouter.Revit.Creation
         /// </summary>
         public static ElementId ResolveLevel(Document doc, Connector? connector, double zElevation)
         {
-            if (doc == null) throw new ArgumentNullException(nameof(doc));
-
-            if (connector?.Owner != null && connector.Owner.LevelId != ElementId.InvalidElementId)
-            {
-                return connector.Owner.LevelId;
-            }
-
-            var levels = new FilteredElementCollector(doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .OrderBy(lvl => lvl.Elevation)
-                .ToList();
-
-            if (levels.Count == 0)
-                return ElementId.InvalidElementId;
-
-            Level? bestLevel = levels.LastOrDefault(lvl => lvl.Elevation <= zElevation + 0.1) ?? levels.First();
-            return bestLevel.Id;
+            return DuctSystemResolver.ResolveLevel(doc, connector, zElevation);
         }
 
         /// <summary>
@@ -49,6 +32,10 @@ namespace SmartMepRouter.Revit.Creation
 
             if (trayTypes.Count == 0)
                 return ElementId.InvalidElementId;
+
+            ElementId defaultId = doc.GetDefaultElementTypeId(ElementTypeGroup.CableTrayType);
+            if (defaultId != ElementId.InvalidElementId && doc.GetElement(defaultId) is CableTrayType)
+                return defaultId;
 
             // Prefer Channel or Ladder tray type
             CableTrayType? preferred = trayTypes.FirstOrDefault(ct =>

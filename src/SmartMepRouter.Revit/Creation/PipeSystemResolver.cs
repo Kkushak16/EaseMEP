@@ -17,22 +17,7 @@ namespace SmartMepRouter.Revit.Creation
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
 
-            if (connector?.Owner != null && connector.Owner.LevelId != ElementId.InvalidElementId)
-            {
-                return connector.Owner.LevelId;
-            }
-
-            var levels = new FilteredElementCollector(doc)
-                .OfClass(typeof(Level))
-                .Cast<Level>()
-                .OrderBy(lvl => lvl.Elevation)
-                .ToList();
-
-            if (levels.Count == 0)
-                return ElementId.InvalidElementId;
-
-            Level? bestLevel = levels.LastOrDefault(lvl => lvl.Elevation <= zElevation + 0.1) ?? levels.First();
-            return bestLevel.Id;
+            return DuctSystemResolver.ResolveLevel(doc, connector, zElevation);
         }
 
         /// <summary>
@@ -45,7 +30,7 @@ namespace SmartMepRouter.Revit.Creation
             if (connector?.MEPSystem != null)
             {
                 ElementId typeId = connector.MEPSystem.GetTypeId();
-                if (typeId != ElementId.InvalidElementId)
+                if (typeId != ElementId.InvalidElementId && doc.GetElement(typeId) is PipingSystemType)
                     return typeId;
             }
 
@@ -57,7 +42,15 @@ namespace SmartMepRouter.Revit.Creation
             if (systemTypes.Count == 0)
                 return ElementId.InvalidElementId;
 
-            // Prefer Hydronic Supply or Domestic Water
+            // Match the connector's classification (e.g. Domestic Cold Water, Sanitary) so the run joins
+            // the right system instead of a name-guessed one.
+            MEPSystemClassification? wanted = TryGetClassification(connector);
+            if (wanted.HasValue)
+            {
+                PipingSystemType? match = systemTypes.FirstOrDefault(st => st.SystemClassification == wanted.Value);
+                if (match != null) return match.Id;
+            }
+
             PipingSystemType? preferred = systemTypes.FirstOrDefault(st =>
                 st.Name.IndexOf("Hydronic", StringComparison.OrdinalIgnoreCase) >= 0 ||
                 st.Name.IndexOf("Supply", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -66,8 +59,26 @@ namespace SmartMepRouter.Revit.Creation
             return preferred.Id;
         }
 
+        private static MEPSystemClassification? TryGetClassification(Connector? connector)
+        {
+            if (connector == null || connector.Domain != Domain.DomainPiping) return null;
+            try
+            {
+                PipeSystemType pst = connector.PipeSystemType;
+                if (pst == PipeSystemType.UndefinedSystemType || pst == PipeSystemType.Global ||
+                    pst == PipeSystemType.Fitting || pst == PipeSystemType.OtherPipe)
+                    return null;
+                // PipeSystemType and MEPSystemClassification share names for the piping classes.
+                return Enum.TryParse(pst.ToString(), out MEPSystemClassification c) ? c : (MEPSystemClassification?)null;
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>
-        /// Resolves a valid PipeType symbol in the document.
+        /// Resolves a valid PipeType symbol in the document (document default first).
         /// </summary>
         public static ElementId ResolvePipeType(Document doc)
         {
@@ -80,6 +91,10 @@ namespace SmartMepRouter.Revit.Creation
 
             if (pipeTypes.Count == 0)
                 return ElementId.InvalidElementId;
+
+            ElementId defaultId = doc.GetDefaultElementTypeId(ElementTypeGroup.PipeType);
+            if (defaultId != ElementId.InvalidElementId && doc.GetElement(defaultId) is PipeType)
+                return defaultId;
 
             // Prefer Standard or Copper pipe type
             PipeType? preferred = pipeTypes.FirstOrDefault(pt =>

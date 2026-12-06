@@ -49,7 +49,7 @@ namespace SmartMepRouter.Revit.Extraction
                 IncludeNonVisibleObjects = false
             };
 
-            double inflationFeet = options.ComputeTotalInflationFeet();
+            double inflationFeet = options.SkipInflation ? 0.0 : options.ComputeTotalInflationFeet();
 
             var linkInstances = new FilteredElementCollector(hostDoc)
                 .OfClass(typeof(RevitLinkInstance))

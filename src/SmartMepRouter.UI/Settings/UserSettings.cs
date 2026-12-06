@@ -16,5 +16,36 @@ namespace SmartMepRouter.UI.Settings
         [DataMember] public string Theme { get; set; } = "Dark";
         [DataMember] public bool IsRectangular { get; set; } = true;
         [DataMember] public string Discipline { get; set; } = "Duct";
+        [DataMember] public bool Allow45DegreeBends { get; set; }
+        [DataMember] public double InsulationMm { get; set; } = 25.0;
+        /// <summary>Existing MEP fittings, accessories, trays, conduits and equipment are obstacles.</summary>
+        [DataMember] public bool IncludeExistingMep { get; set; } = true;
+        /// <summary>Generic models (incl. EaseMEP keep-out zones) are obstacles.</summary>
+        [DataMember] public bool IncludeKeepOutZones { get; set; } = true;
+        [DataMember] public bool IncludeLinks { get; set; } = true;
+        /// <summary>Select the created elements after Generate.</summary>
+        [DataMember] public bool SelectAfterGenerate { get; set; } = true;
+
+        /// <summary>
+        /// DataContract serializers skip constructors and initialisers, so fields missing from an older
+        /// settings file would come back as false/0/null. Re-apply the defaults before reading.
+        /// </summary>
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            IncludeColumns = true;
+            IncludeFraming = true;
+            IncludeWalls = true;
+            ClearanceMarginMm = 100.0;
+            Optimization = "Low Fitting Count (Fewer Bends)";
+            Theme = "Dark";
+            IsRectangular = true;
+            Discipline = "Duct";
+            InsulationMm = 25.0;
+            IncludeExistingMep = true;
+            IncludeKeepOutZones = true;
+            IncludeLinks = true;
+            SelectAfterGenerate = true;
+        }
     }
 }

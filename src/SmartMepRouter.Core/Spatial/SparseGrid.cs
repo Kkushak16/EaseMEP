@@ -18,6 +18,11 @@ namespace SmartMepRouter.Core.Spatial
         private readonly HashSet<GridCell>? _blockedCellsZ;
         private readonly Dictionary<GridCell, List<string>> _cellObstacleIds;
 
+        // Inclusive integer cell range whose centres lie inside the corridor (precomputed so the
+        // A* inner loop does not convert every probed cell back to world coordinates).
+        private readonly int _minCellX, _minCellY, _minCellZ;
+        private readonly int _maxCellX, _maxCellY, _maxCellZ;
+
         public Vec3 Origin { get; }
         public double CellSizeFeet { get; }
         public Aabb CorridorBounds { get; }
@@ -53,6 +58,37 @@ namespace SmartMepRouter.Core.Spatial
                 _blockedCellsY = new HashSet<GridCell>();
                 _blockedCellsZ = new HashSet<GridCell>();
             }
+
+            ComputeCorridorCellRange(origin.X, corridorBounds.Min.X, corridorBounds.Max.X, cellSizeFeet, out _minCellX, out _maxCellX);
+            ComputeCorridorCellRange(origin.Y, corridorBounds.Min.Y, corridorBounds.Max.Y, cellSizeFeet, out _minCellY, out _maxCellY);
+            ComputeCorridorCellRange(origin.Z, corridorBounds.Min.Z, corridorBounds.Max.Z, cellSizeFeet, out _minCellZ, out _maxCellZ);
+        }
+
+        /// <summary>Smallest cell index (per axis) whose centre lies inside the corridor.</summary>
+        public GridCell MinCorridorCell => new GridCell(_minCellX, _minCellY, _minCellZ);
+
+        /// <summary>Largest cell index (per axis) whose centre lies inside the corridor.</summary>
+        public GridCell MaxCorridorCell => new GridCell(_maxCellX, _maxCellY, _maxCellZ);
+
+        /// <summary>
+        /// Finds the inclusive index range i for which <c>origin + i * cell</c> satisfies the exact same
+        /// tolerance predicate as <see cref="Aabb.Contains"/>. Uses the identical floating-point
+        /// expression so the integer range test is bit-for-bit equivalent to the world-space test.
+        /// </summary>
+        private static void ComputeCorridorCellRange(double origin, double min, double max, double cell, out int lo, out int hi)
+        {
+            double loEstimate = Math.Floor((min - origin) / cell) - 2;
+            double hiEstimate = Math.Ceiling((max - origin) / cell) + 2;
+            loEstimate = Math.Max(int.MinValue / 2, Math.Min(int.MaxValue / 2, loEstimate));
+            hiEstimate = Math.Max(int.MinValue / 2, Math.Min(int.MaxValue / 2, hiEstimate));
+
+            int a = (int)loEstimate;
+            while (a <= (int)hiEstimate && !(origin + a * cell >= min - Vec3.Tolerance)) a++;
+            int b = (int)hiEstimate;
+            while (b >= a && !(origin + b * cell <= max + Vec3.Tolerance)) b--;
+
+            lo = a;
+            hi = b; // empty range when hi < lo
         }
 
         /// <summary>
@@ -82,8 +118,9 @@ namespace SmartMepRouter.Core.Spatial
         /// </summary>
         public bool IsInsideCorridor(GridCell cell)
         {
-            Vec3 pos = CellToWorld(cell);
-            return CorridorBounds.Contains(pos);
+            return cell.X >= _minCellX && cell.X <= _maxCellX &&
+                   cell.Y >= _minCellY && cell.Y <= _maxCellY &&
+                   cell.Z >= _minCellZ && cell.Z <= _maxCellZ;
         }
 
         /// <summary>
@@ -111,26 +148,12 @@ namespace SmartMepRouter.Core.Spatial
                     case Direction3D.NegativeZ:
                         return _blockedCellsZ!.Contains(cell);
 
-                    // XY planar diagonals (cross-section occupies both X and Y inflation sets)
-                    case Direction3D.PosXPosY:
-                    case Direction3D.PosXNegY:
-                    case Direction3D.NegXPosY:
-                    case Direction3D.NegXNegY:
-                        return _blockedCellsX!.Contains(cell) || _blockedCellsY!.Contains(cell);
-
-                    // XZ planar diagonals
-                    case Direction3D.PosXPosZ:
-                    case Direction3D.PosXNegZ:
-                    case Direction3D.NegXPosZ:
-                    case Direction3D.NegXNegZ:
-                        return _blockedCellsX!.Contains(cell) || _blockedCellsZ!.Contains(cell);
-
-                    // YZ planar diagonals
-                    case Direction3D.PosYPosZ:
-                    case Direction3D.PosYNegZ:
-                    case Direction3D.NegYPosZ:
-                    case Direction3D.NegYNegZ:
-                        return _blockedCellsY!.Contains(cell) || _blockedCellsZ!.Contains(cell);
+                    // Planar 45-degree diagonals: the cross-section is rotated 45 degrees, so its
+                    // half-width projects onto BOTH in-plane axes. The union of the two axis-travel
+                    // sets is a cross shape that misses obstacles near the rotated corners, so use the
+                    // isotropic (max half-extent) set which encloses the rotated cross-section.
+                    default:
+                        return _blockedCells.Contains(cell);
                 }
             }
 
@@ -177,7 +200,7 @@ namespace SmartMepRouter.Core.Spatial
         {
             if (blocked)
             {
-                _blockedCells.Add(cell);
+                AddHardBlocked(cell);
                 if (!string.IsNullOrEmpty(obstacleId))
                 {
                     RecordCellObstacle(cell, obstacleId!);
@@ -186,6 +209,9 @@ namespace SmartMepRouter.Core.Spatial
             else
             {
                 _blockedCells.Remove(cell);
+                _blockedCellsX?.Remove(cell);
+                _blockedCellsY?.Remove(cell);
+                _blockedCellsZ?.Remove(cell);
                 _cellObstacleIds.Remove(cell);
             }
         }
@@ -212,9 +238,9 @@ namespace SmartMepRouter.Core.Spatial
                     for (int z = minZ; z <= maxZ; z++)
                     {
                         GridCell cell = new GridCell(x, y, z);
-                        if (IsInsideCorridor(cell))
+                        if (IsInsideCorridor(cell) && GetVoxelizationBounds(cell).Intersects(box))
                         {
-                            _blockedCells.Add(cell);
+                            AddHardBlocked(cell);
                             if (!string.IsNullOrEmpty(obstacleId))
                             {
                                 RecordCellObstacle(cell, obstacleId!);
@@ -244,6 +270,26 @@ namespace SmartMepRouter.Core.Spatial
         public void BlockObstacle(IObstacle obstacle)
         {
             BlockObstacleToSet(obstacle, _blockedCells);
+            if (HasDirectionalBlocking)
+            {
+                // A non-directional obstacle blocks travel in every direction. Previously it was only
+                // added to the isotropic set, which directional grids never consult for cardinal moves,
+                // so it was silently ignored by straight runs.
+                BlockObstacleToSet(obstacle, _blockedCellsX!);
+                BlockObstacleToSet(obstacle, _blockedCellsY!);
+                BlockObstacleToSet(obstacle, _blockedCellsZ!);
+            }
+        }
+
+        private void AddHardBlocked(GridCell cell)
+        {
+            _blockedCells.Add(cell);
+            if (HasDirectionalBlocking)
+            {
+                _blockedCellsX!.Add(cell);
+                _blockedCellsY!.Add(cell);
+                _blockedCellsZ!.Add(cell);
+            }
         }
 
         /// <summary>
@@ -262,7 +308,7 @@ namespace SmartMepRouter.Core.Spatial
             {
                 // Fallback to isotropic conservative inflation
                 double isotropicMargin = clearanceAndInsulationFeet + Math.Max(widthFeet, heightFeet) * 0.5;
-                BlockObstacle(rawObstacle.Inflate(isotropicMargin));
+                BlockObstacleToSet(rawObstacle.Inflate(isotropicMargin), _blockedCells);
                 return;
             }
 
@@ -278,12 +324,14 @@ namespace SmartMepRouter.Core.Spatial
             IObstacle obsY = rawObstacle.Inflate(c + halfW, c, c + halfH);
             BlockObstacleToSet(obsY, _blockedCellsY!);
 
-            // 3. Move along Z: cross section has halfW along X, halfH along Y
-            IObstacle obsZ = rawObstacle.Inflate(c + halfW, c + halfH, c);
+            // 3. Move along Z (riser): the plan orientation of the cross-section is not known
+            //    (width/height are both horizontal and depend on the connector's rotation), so
+            //    reserve the larger half-extent on both X and Y.
+            double maxHalf = Math.Max(halfW, halfH);
+            IObstacle obsZ = rawObstacle.Inflate(c + maxHalf, c + maxHalf, c);
             BlockObstacleToSet(obsZ, _blockedCellsZ!);
 
-            // Conservative isotropic fallback for general checks
-            double maxHalf = Math.Max(halfW, halfH);
+            // Conservative isotropic fallback for general checks and diagonal travel
             IObstacle obsIso = rawObstacle.Inflate(c + maxHalf);
             BlockObstacleToSet(obsIso, _blockedCells);
         }
@@ -309,7 +357,7 @@ namespace SmartMepRouter.Core.Spatial
                         GridCell cell = new GridCell(x, y, z);
                         if (IsInsideCorridor(cell))
                         {
-                            Aabb cellBounds = GetCellBounds(cell);
+                            Aabb cellBounds = GetVoxelizationBounds(cell);
                             if (obstacle.IntersectsCell(cellBounds))
                             {
                                 targetSet.Add(cell);
@@ -322,6 +370,22 @@ namespace SmartMepRouter.Core.Spatial
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Cell bounds shrunk by a few tolerances so that an obstacle merely touching a cell face
+        /// (zero-volume contact) does not block it. Without this, the touching case was decided by
+        /// banker's rounding in <see cref="WorldToCell"/> (2.5 rounds to 2, 3.5 rounds to 4) and the
+        /// same obstacle blocked 1 or 3 cells depending on the parity of its cell index.
+        /// </summary>
+        private Aabb GetVoxelizationBounds(GridCell cell)
+        {
+            double half = CellSizeFeet * 0.5 - 4.0 * Vec3.Tolerance;
+            if (half < 0) half = 0;
+            Vec3 center = CellToWorld(cell);
+            return new Aabb(
+                new Vec3(center.X - half, center.Y - half, center.Z - half),
+                new Vec3(center.X + half, center.Y + half, center.Z + half));
         }
 
         private void RecordCellObstacle(GridCell cell, string obstacleId)

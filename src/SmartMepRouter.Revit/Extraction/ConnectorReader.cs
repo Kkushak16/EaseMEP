@@ -43,29 +43,54 @@ namespace SmartMepRouter.Revit.Extraction
         /// </summary>
         public static ConnectorInfo? GetNearestConnector(Element element, XYZ pickPoint)
         {
-            if (element == null || pickPoint == null) return null;
-
-            List<ConnectorInfo> connectors = GetConnectors(element);
-            if (connectors.Count == 0) return null;
-
-            ConnectorInfo? closest = null;
-            double minDistanceSq = double.MaxValue;
-
-            foreach (ConnectorInfo conn in connectors)
-            {
-                XYZ origin = conn.Position.ToXyz();
-                double distSq = origin.DistanceTo(pickPoint);
-                if (distSq < minDistanceSq)
-                {
-                    minDistanceSq = distSq;
-                    closest = conn;
-                }
-            }
-
-            return closest;
+            Connector? best = GetNearestRoutableConnector(element, pickPoint);
+            return best == null ? null : ExtractConnectorInfo(best, element!.Id.ToString());
         }
 
-        private static ConnectorSet? GetConnectorSet(Element element)
+        /// <summary>
+        /// Nearest physical (End) connector to <paramref name="pickPoint"/>, preferring unconnected ones.
+        /// Logical/curve connectors are ignored. If every end is already connected the nearest one is
+        /// returned so the caller can still report it.
+        /// </summary>
+        public static Connector? GetNearestRoutableConnector(Element? element, XYZ? pickPoint)
+        {
+            if (element == null) return null;
+            ConnectorSet? set = GetConnectorSet(element);
+            if (set == null || set.IsEmpty) return null;
+
+            Connector? bestFree = null, bestAny = null;
+            double dFree = double.MaxValue, dAny = double.MaxValue;
+            foreach (Connector conn in set)
+            {
+                if (conn == null || conn.ConnectorType != ConnectorType.End) continue;
+                double d;
+                try { d = pickPoint == null ? 0.0 : conn.Origin.DistanceTo(pickPoint); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { continue; }
+
+                if (d < dAny) { dAny = d; bestAny = conn; }
+                if (!conn.IsConnected && d < dFree) { dFree = d; bestFree = conn; }
+            }
+            return bestFree ?? bestAny;
+        }
+
+        /// <summary>All unconnected physical connectors of an element (used by the open-connector audit).</summary>
+        public static List<Connector> GetOpenConnectors(Element element)
+        {
+            var result = new List<Connector>();
+            ConnectorSet? set = GetConnectorSet(element);
+            if (set == null) return result;
+            foreach (Connector c in set)
+            {
+                if (c != null && c.ConnectorType == ConnectorType.End && !c.IsConnected &&
+                    (c.Domain == Domain.DomainHvac || c.Domain == Domain.DomainPiping || c.Domain == Domain.DomainCableTrayConduit))
+                {
+                    result.Add(c);
+                }
+            }
+            return result;
+        }
+
+        internal static ConnectorSet? GetConnectorSet(Element element)
         {
             if (element is FamilyInstance famInst && famInst.MEPModel != null)
             {
@@ -80,6 +105,9 @@ namespace SmartMepRouter.Revit.Extraction
             // Fallback: check if the element has an MEPModel property via reflection / standard access
             return null;
         }
+
+        /// <summary>Converts a live connector to the Revit-free description used by the router.</summary>
+        public static ConnectorInfo? FromConnector(Connector conn, ElementId ownerId) => ExtractConnectorInfo(conn, ownerId.ToString());
 
         private static ConnectorInfo? ExtractConnectorInfo(Connector conn, string ownerId)
         {
@@ -126,6 +154,17 @@ namespace SmartMepRouter.Revit.Extraction
                     systemTypeIdStr = conn.MEPSystem.GetTypeId()?.ToString() ?? conn.MEPSystem.Id.ToString();
                 }
 
+                string classification = string.Empty;
+                try
+                {
+                    if (conn.Domain == Domain.DomainHvac) classification = conn.DuctSystemType.ToString();
+                    else if (conn.Domain == Domain.DomainPiping) classification = conn.PipeSystemType.ToString();
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                {
+                    // Connector does not expose a system type for its domain.
+                }
+
                 MepDiscipline discipline = MepDiscipline.Duct;
                 switch (conn.Domain)
                 {
@@ -152,6 +191,7 @@ namespace SmartMepRouter.Revit.Extraction
                     DiameterFeet = diameter,
                     Discipline = discipline,
                     SystemTypeId = systemTypeIdStr,
+                    SystemClassification = classification,
                     OwnerElementId = ownerId
                 };
             }

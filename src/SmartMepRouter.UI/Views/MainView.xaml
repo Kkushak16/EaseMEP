@@ -6,7 +6,7 @@
         xmlns:vm="clr-namespace:SmartMepRouter.UI.ViewModels"
         mc:Ignorable="d"
         Title="⚡ Smart MEP Router – Auto Detour Engine"
-        Width="440" Height="560" MinWidth="420" MinHeight="520"
+        Width="460" Height="740" MinWidth="420" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource Brush.Bg.App}"
         Foreground="{DynamicResource Brush.Text.Primary}"
@@ -104,9 +104,22 @@
 
         <StackPanel Grid.Column="2">
           <Button x:Name="PickEndButton" Content="Pick End Connector" Style="{StaticResource EngineeringButton}" Click="PickEnd_Click" IsEnabled="{Binding CanPick}" AutomationProperties.Name="Pick end connector" />
+          <Button Content="…or pick a free end point" Style="{StaticResource EngineeringButton}" Height="22" FontSize="11" Margin="0,4,0,0" Click="PickEndPoint_Click" IsEnabled="{Binding CanPick}" ToolTip="Route from the start connector to any point picked on a face (open-ended run, e.g. stub-out to a riser or future equipment)." AutomationProperties.Name="Pick free end point" />
           <TextBlock Text="{Binding EndConnectorText}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="11" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="2,4,0,0" TextTrimming="CharacterEllipsis" />
         </StackPanel>
       </Grid>
+      <TextBlock Text="{Binding EndpointError}" Foreground="{DynamicResource Brush.Status.Error}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasEndpointError}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
       <Separator Margin="0,12,0,0" Background="{DynamicResource Brush.Border.Default}" />
     </StackPanel>
 
@@ -121,8 +134,13 @@
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <CheckBox Grid.Row="2" Grid.Column="0" Content="Existing MEP / Equipment" IsChecked="{Binding IncludeExistingMep}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Fittings, accessories, cable trays, conduits and mechanical equipment already in the model." />
+        <CheckBox Grid.Row="2" Grid.Column="1" Content="Keep-out Zones" IsChecked="{Binding IncludeKeepOutZones}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Generic models, including zones drawn with the Keep-Out Zone tool." />
+        <CheckBox Grid.Row="3" Grid.Column="0" Content="Linked Models" IsChecked="{Binding IncludeLinks}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Structural / architectural links (loaded links only)." />
         <CheckBox Grid.Row="0" Grid.Column="0" Content="Structural Columns" IsChecked="{Binding IncludeColumns}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" />
         <CheckBox Grid.Row="0" Grid.Column="1" Content="Shear / Core Walls" IsChecked="{Binding IncludeWalls}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" />
         <CheckBox Grid.Row="1" Grid.Column="0" Content="Structural Framing" IsChecked="{Binding IncludeFraming}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" />
@@ -133,6 +151,13 @@
         <TextBlock Text="Clearance Margin" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
           <TextBox Text="{Binding ClearanceMarginMm, UpdateSourceTrigger=PropertyChanged}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
+          <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
+        </StackPanel>
+      </DockPanel>
+      <DockPanel LastChildFill="False" Margin="0,4,0,0">
+        <TextBlock Text="Insulation / Lining" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <TextBox Text="{Binding InsulationMm, UpdateSourceTrigger=LostFocus}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
           <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
         </StackPanel>
       </DockPanel>
@@ -176,18 +201,19 @@
       <DockPanel Margin="0,4,0,4">
         <TextBlock Text="Allowed Bends" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
         <ComboBox Width="180" Height="28" DockPanel.Dock="Right" SelectedValue="{Binding SelectedAllowedBends}" SelectedValuePath="Content" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}">
-          <ComboBoxItem Content="90° Orthogonal Only" IsSelected="True" />
+          <ComboBoxItem Content="90° Orthogonal Only" />
           <ComboBoxItem Content="45° and 90° (FR-08)" />
         </ComboBox>
       </DockPanel>
 
       <DockPanel Margin="0,4,0,4">
         <TextBlock Text="Optimization" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
-        <ComboBox Width="180" Height="28" DockPanel.Dock="Right" SelectedItem="{Binding SelectedOptimization}" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}">
-          <ComboBoxItem Content="Low Fitting Count (Fewer Bends)" IsSelected="True" />
+        <ComboBox Width="180" Height="28" DockPanel.Dock="Right" SelectedValue="{Binding SelectedOptimization}" SelectedValuePath="Content" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}">
+          <ComboBoxItem Content="Low Fitting Count (Fewer Bends)" />
           <ComboBoxItem Content="Shortest Length" />
         </ComboBox>
       </DockPanel>
+      <CheckBox Content="Select created elements after Generate" IsChecked="{Binding SelectAfterGenerate}" Margin="0,6,0,0" Foreground="{DynamicResource Brush.Text.Primary}" />
       <Separator Margin="0,8,0,0" Background="{DynamicResource Brush.Border.Default}" />
     </StackPanel>
 

@@ -16,6 +16,7 @@ namespace SmartMepRouter.Revit.Creation
         public FailureProcessingResult PreprocessFailures(FailuresAccessor failuresAccessor)
         {
             IList<FailureMessageAccessor> failureMessages = failuresAccessor.GetFailureMessages();
+            bool hasError = false;
 
             foreach (FailureMessageAccessor failure in failureMessages)
             {
@@ -27,7 +28,7 @@ namespace SmartMepRouter.Revit.Creation
                     DismissedWarnings.Add(description);
                     failuresAccessor.DeleteWarning(failure);
                 }
-                else if (severity == FailureSeverity.Error)
+                else if (severity == FailureSeverity.Error || severity == FailureSeverity.DocumentCorruption)
                 {
                     ErrorDescriptions.Add(description);
                     foreach (ElementId id in failure.GetFailingElementIds())
@@ -38,18 +39,14 @@ namespace SmartMepRouter.Revit.Creation
                         }
                     }
 
-                    if (failure.HasResolutions())
-                    {
-                        failuresAccessor.ResolveFailure(failure);
-                    }
-                    else
-                    {
-                        return FailureProcessingResult.ProceedWithRollBack;
-                    }
+                    // Never auto-resolve errors: Revit's default resolution is usually "delete element",
+                    // which would silently commit a broken, partially connected run. Roll back instead
+                    // and report the failing elements so the user sees exactly what went wrong.
+                    hasError = true;
                 }
             }
 
-            return FailureProcessingResult.Continue;
+            return hasError ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
         }
     }
 }

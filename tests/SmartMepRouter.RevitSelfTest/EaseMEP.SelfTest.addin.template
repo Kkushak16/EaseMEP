@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>EaseMEP Self-Test</Name>
+    <Assembly>__DLL__</Assembly>
+    <AddInId>3C1F7E2A-9B64-4E0B-8D2A-5E4F1A7C9D10</AddInId>
+    <FullClassName>SmartMepRouter.RevitSelfTest.SelfTestApp</FullClassName>
+    <VendorId>EASEMEP</VendorId>
+    <VendorDescription>EaseMEP in-Revit integration test (temporary)</VendorDescription>
+  </AddIn>
+</RevitAddIns>

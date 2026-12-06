@@ -87,14 +87,15 @@ namespace SmartMepRouter.Core.Spatial
         {
             if (item == null) throw new ArgumentNullException(nameof(item));
 
+            // Re-inserting an item with new bounds must not leave it registered in its old buckets.
+            if (_itemBounds.ContainsKey(item))
+            {
+                Remove(item);
+            }
+
             _itemBounds[item] = bounds;
 
-            int minX = (int)Math.Floor(bounds.Min.X * _invCellSize);
-            int maxX = (int)Math.Floor(bounds.Max.X * _invCellSize);
-            int minY = (int)Math.Floor(bounds.Min.Y * _invCellSize);
-            int maxY = (int)Math.Floor(bounds.Max.Y * _invCellSize);
-            int minZ = (int)Math.Floor(bounds.Min.Z * _invCellSize);
-            int maxZ = (int)Math.Floor(bounds.Max.Z * _invCellSize);
+            GetBucketRange(bounds, out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ);
 
             for (int x = minX; x <= maxX; x++)
             {
@@ -125,12 +126,10 @@ namespace SmartMepRouter.Core.Spatial
         {
             if (results == null) throw new ArgumentNullException(nameof(results));
 
-            int minX = (int)Math.Floor(queryBounds.Min.X * _invCellSize);
-            int maxX = (int)Math.Floor(queryBounds.Max.X * _invCellSize);
-            int minY = (int)Math.Floor(queryBounds.Min.Y * _invCellSize);
-            int maxY = (int)Math.Floor(queryBounds.Max.Y * _invCellSize);
-            int minZ = (int)Math.Floor(queryBounds.Min.Z * _invCellSize);
-            int maxZ = (int)Math.Floor(queryBounds.Max.Z * _invCellSize);
+            // Pad by the geometric tolerance: the narrow-phase tests treat contact within tolerance as
+            // intersection, so an item ending just below a bucket boundary must still be returned for a
+            // query that starts exactly on that boundary.
+            GetBucketRange(queryBounds.Inflate(QueryPaddingFeet), out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ);
 
             for (int x = minX; x <= maxX; x++)
             {
@@ -161,6 +160,48 @@ namespace SmartMepRouter.Core.Spatial
                 new Vec3(Math.Max(p1.X, p2.X) + margin, Math.Max(p1.Y, p2.Y) + margin, Math.Max(p1.Z, p2.Z) + margin));
 
             Query(bounds, results);
+        }
+
+        /// <summary>
+        /// Removes an item from every bucket it was inserted into. Returns false if it was not present.
+        /// </summary>
+        public bool Remove(T item)
+        {
+            if (item == null) throw new ArgumentNullException(nameof(item));
+            if (!_itemBounds.TryGetValue(item, out Aabb bounds))
+                return false;
+
+            GetBucketRange(bounds, out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ);
+            for (int x = minX; x <= maxX; x++)
+            {
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int z = minZ; z <= maxZ; z++)
+                    {
+                        var key = new SpatialKey(x, y, z);
+                        if (_buckets.TryGetValue(key, out var list))
+                        {
+                            list.Remove(item);
+                            if (list.Count == 0) _buckets.Remove(key);
+                        }
+                    }
+                }
+            }
+
+            _itemBounds.Remove(item);
+            return true;
+        }
+
+        private const double QueryPaddingFeet = 2.0 * Vec3.Tolerance;
+
+        private void GetBucketRange(Aabb bounds, out int minX, out int maxX, out int minY, out int maxY, out int minZ, out int maxZ)
+        {
+            minX = (int)Math.Floor(bounds.Min.X * _invCellSize);
+            maxX = (int)Math.Floor(bounds.Max.X * _invCellSize);
+            minY = (int)Math.Floor(bounds.Min.Y * _invCellSize);
+            maxY = (int)Math.Floor(bounds.Max.Y * _invCellSize);
+            minZ = (int)Math.Floor(bounds.Min.Z * _invCellSize);
+            maxZ = (int)Math.Floor(bounds.Max.Z * _invCellSize);
         }
 
         /// <summary>

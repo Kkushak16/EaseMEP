@@ -1,22 +1,19 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using SmartMepRouter.Core.Connectors;
 using SmartMepRouter.Core.Geometry;
-using SmartMepRouter.Core.Post;
-using SmartMepRouter.Core.Search;
-using SmartMepRouter.Core.Spatial;
 using SmartMepRouter.Revit.Creation;
 using SmartMepRouter.Revit.Extraction;
 using SmartMepRouter.Revit.Preview;
+using SmartMepRouter.Revit.Services;
 using SmartMepRouter.UI.ViewModels;
 using SmartMepRouter.UI.Views;
-using CoreUnits = SmartMepRouter.Core.Geometry.Units;
 
 namespace SmartMepRouter.Revit.Controller
 {
@@ -27,9 +24,6 @@ namespace SmartMepRouter.Revit.Controller
     /// </summary>
     public sealed class RoutingController
     {
-        /// <summary>Grid cell edge in decimal feet (about 152 mm). ASSUMPTION: final value is decided by the Phase 7 benchmark.</summary>
-        private const double CellSizeFeet = 0.5;
-
         private readonly MainView _view;
         private readonly MainViewModel _vm;
         private readonly RevitActionHandler _handler = new RevitActionHandler();
@@ -38,9 +32,11 @@ namespace SmartMepRouter.Revit.Controller
 
         private PickedConnector? _start;
         private PickedConnector? _end;
+        private PreparedRoute? _prepared;
         private IReadOnlyList<Vec3>? _route;
         private Document? _routeDocument;
         private CancellationTokenSource? _cts;
+        private int _searchGeneration;
 
         public RoutingController(MainView view)
         {
@@ -58,10 +54,15 @@ namespace SmartMepRouter.Revit.Controller
 
             _view.PickStartRequested += (s, e) => Run(app => Pick(app, isStart: true));
             _view.PickEndRequested += (s, e) => Run(app => Pick(app, isStart: false));
+            _view.PickEndPointRequested += (s, e) => Run(PickEndPoint);
             _view.PreviewRequested += (s, e) => OnPreviewClicked();
             _view.GenerateRequested += (s, e) => Run(Generate);
-            _vm.PreviewInvalidated += (s, e) => { _route = null; Run(ClearPreview); };
-            _view.Closed += (s, e) => { _cts?.Cancel(); Run(ClearPreview); };
+            _vm.PreviewInvalidated += (s, e) => { DiscardRoute(); Run(ClearPreview); };
+            _view.Closed += (s, e) =>
+            {
+                _cts?.Cancel();
+                Run(ClearPreview);
+            };
         }
 
         private void Run(Action<UIApplication> action)
@@ -72,15 +73,22 @@ namespace SmartMepRouter.Revit.Controller
 
         private void Ui(Action action) => _view.Dispatcher.BeginInvoke(action);
 
+        private void DiscardRoute()
+        {
+            _route = null;
+            _prepared = null;
+        }
+
         // ---------------------------------------------------------------- pick
 
         private void Pick(UIApplication app, bool isStart)
         {
-            UIDocument uidoc = app.ActiveUIDocument;
+            UIDocument? uidoc = app.ActiveUIDocument;
+            if (uidoc == null) { _vm.AppendStatus("Open a project view first."); return; }
             string which = isStart ? "start" : "end";
 
             _vm.IsPicking = true;
-            _vm.Banner = $"Select {which} connector in the view. Esc to cancel.";
+            _vm.Banner = $"Select the {which} element near the connector you want. Esc to cancel.";
             try
             {
                 Reference r = uidoc.Selection.PickObject(ObjectType.Element, new ConnectorPickFilter(), $"Select {which} connector");
@@ -89,21 +97,25 @@ namespace SmartMepRouter.Revit.Controller
 
                 if (element == null || info == null || !int.TryParse(info.Id, out int connectorId))
                 {
-                    _vm.AppendStatus($"No usable connector found on the picked element. Pick a duct, terminal or equipment with connectors.");
+                    _vm.AppendStatus("No usable connector found on the picked element. Pick a duct, pipe, tray, terminal or equipment with connectors.");
                     return;
                 }
 
                 var picked = new PickedConnector(element.Id, connectorId, info, $"ID: {element.Id} ({element.Name})");
+                Connector? live = RouteEngine.ResolveConnector(uidoc.Document, picked);
+                if (live != null && live.IsConnected)
+                {
+                    _vm.AppendStatus($"Note: every connector on {picked.Label} is already connected; the nearest one was used.");
+                }
+
                 if (isStart)
                 {
                     _start = picked;
                     _vm.StartConnectorText = picked.Label;
                     _vm.IsStartPicked = true;
                     _vm.SelectedDiscipline = picked.Info.Discipline;
-                    if (picked.Info.Shape == ConnectorShape.Round)
-                        _vm.IsRound = true;
-                    else if (picked.Info.Shape == ConnectorShape.Rectangular)
-                        _vm.IsRectangular = true;
+                    if (picked.Info.Shape == ConnectorShape.Round) _vm.IsRound = true;
+                    else if (picked.Info.Shape == ConnectorShape.Rectangular) _vm.IsRectangular = true;
                 }
                 else
                 {
@@ -111,7 +123,10 @@ namespace SmartMepRouter.Revit.Controller
                     _vm.EndConnectorText = picked.Label;
                     _vm.IsEndPicked = true;
                 }
-                _vm.AppendStatus($"Picked {which} ({picked.Info.Discipline}) connector {picked.Label}");
+
+                string size = DescribeSize(picked.Info);
+                _vm.AppendStatus($"Picked {which} ({picked.Info.Discipline}{(size.Length > 0 ? ", " + size : "")}) {picked.Label}");
+                AfterEndpointChanged();
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
             {
@@ -121,6 +136,55 @@ namespace SmartMepRouter.Revit.Controller
             {
                 _vm.Banner = string.Empty;
                 _vm.IsPicking = false;
+            }
+        }
+
+        private void PickEndPoint(UIApplication app)
+        {
+            UIDocument? uidoc = app.ActiveUIDocument;
+            if (uidoc == null) return;
+
+            _vm.IsPicking = true;
+            _vm.Banner = "Click a point on any face (wall, floor, ceiling, equipment) for the open end of the run. Esc to cancel.";
+            try
+            {
+                Reference r = uidoc.Selection.PickObject(ObjectType.PointOnElement, "Pick the free end point");
+                _end = PickedConnector.FreePoint(r.GlobalPoint, r.ElementId);
+                _vm.EndConnectorText = _end.Label;
+                _vm.IsEndPicked = true;
+                _vm.AppendStatus($"Picked free end {_end.Label}. The run will end open (no connection).");
+                AfterEndpointChanged();
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                _vm.AppendStatus("Pick end point cancelled.");
+            }
+            finally
+            {
+                _vm.Banner = string.Empty;
+                _vm.IsPicking = false;
+            }
+        }
+
+        private void AfterEndpointChanged()
+        {
+            // Re-picking must always discard the old preview (previously true→true did not invalidate).
+            _vm.NotifyEndpointChanged();
+            DiscardRoute();
+
+            string? error = RouteEngine.Validate(_start, _end);
+            _vm.EndpointError = error ?? string.Empty;
+
+            if (error == null && _start != null && _end != null && !_end.IsFreePoint)
+            {
+                ConnectorInfo a = _start.Info, b = _end.Info;
+                bool sizeDiffers = Math.Abs(a.WidthFeet - b.WidthFeet) > 0.01 || Math.Abs(a.HeightFeet - b.HeightFeet) > 0.01 ||
+                                   Math.Abs(a.DiameterFeet - b.DiameterFeet) > 0.01 || a.Shape != b.Shape;
+                if (sizeDiffers)
+                    _vm.AppendStatus($"Note: sizes differ (start {DescribeSize(a)}, end {DescribeSize(b)}). The run uses the start size; add a transition at the end if needed.");
+                if (!string.IsNullOrEmpty(a.SystemClassification) && !string.IsNullOrEmpty(b.SystemClassification) &&
+                    a.SystemClassification != b.SystemClassification)
+                    _vm.AppendStatus($"Warning: system types differ (start {a.SystemClassification}, end {b.SystemClassification}). Revit may refuse to join them.");
             }
         }
 
@@ -140,124 +204,79 @@ namespace SmartMepRouter.Revit.Controller
         private void StartPreview(UIApplication app)
         {
             if (_start == null || _end == null) return;
+            Document? doc = app.ActiveUIDocument?.Document;
+            if (doc == null) return;
 
-            Document doc = app.ActiveUIDocument.Document;
+            // The preview DirectShape is a generic model; clear it before extraction so it is never an obstacle.
             _preview.Clear(doc);
-            _route = null;
+            DiscardRoute();
             _vm.IsPreviewReady = false;
+
+            if (RouteEngine.HasMoved(doc, _start) || RouteEngine.HasMoved(doc, _end))
+            {
+                _vm.AppendStatus("A picked connector moved or was deleted since it was picked. Pick it again.");
+                return;
+            }
+
             _vm.IsBusy = true;
+            RouteSettings settings = RouteSettings.From(_vm);
+            PreparedRoute prepared = RouteEngine.Prepare(doc, _start, _end, settings);
 
-            ConnectorInfo s = _start.Info;
-            ConnectorInfo e = _end.Info;
-
-            // Revit-side work: extract obstacles (needs the API thread).
-            ExtractionOptions options = BuildExtractionOptions(s);
-            options.ExcludedElementIds.Add(_start.OwnerId);
-            options.ExcludedElementIds.Add(_end.OwnerId);
-            ExtractionResult extraction = ObstacleExtractor.Extract(doc, s.Position.ToXyz(), e.Position.ToXyz(), options);
+            ExtractionResult extraction = prepared.Extraction;
             foreach (string warning in extraction.Warnings)
             {
                 _vm.AppendStatus("Warning: " + warning);
-                if (warning.Contains("not loaded") || warning.Contains("Error reading linked"))
-                {
-                    _vm.Banner = warning;
-                }
+                if (warning.Contains("not loaded") || warning.Contains("Error reading linked")) _vm.Banner = warning;
             }
             _vm.AppendStatus($"{extraction.TotalObstacleCount} obstacles ({extraction.HostObstacleCount} host, {extraction.LinkObstacleCount} linked) in {extraction.Duration.TotalMilliseconds:F0} ms");
 
-            CostModel cost = _vm.SelectedOptimization == MainViewModel.OptimizationShortest
-                ? CostModel.ShortestLength
-                : CostModel.FewerBends;
-            cost.Allow45DegreeBends = _vm.Allow45DegreeBends;
-            cost.ApplyCellSize(CellSizeFeet);
-            Direction3D startDir = Direction3DExtensions.FromVector(s.Direction);
-            Direction3D endDir = Direction3DExtensions.FromVector(e.Direction);
-
+            _cts?.Dispose();
             _cts = new CancellationTokenSource();
             CancellationToken token = _cts.Token;
+            int generation = ++_searchGeneration;
 
-            bool isRect = _vm.IsRectangular;
-            double ductW = options.DuctWidthFeet;
-            double ductH = options.DuctHeightFeet;
-            double clearanceAndInsulation = options.ClearanceFeet + options.InsulationFeet;
-
-            // Revit-free search with corridor widening retry on a worker task (R-U3, Phase 8).
-            Task.Run(() =>
-            {
-                var wideningRouter = new CorridorWideningRouter(
-                    new Router(cost),
-                    new CorridorWideningOptions { MaxRetries = 2, ExpansionMarginFeet = 5.0, EnableWideningOnNoPath = true });
-
-                return wideningRouter.RouteWithWidening(
-                    s.Position,
-                    e.Position,
-                    extraction.Obstacles,
-                    extraction.CorridorBounds,
-                    CellSizeFeet,
-                    startDir,
-                    endDir,
-                    enableDirectional: isRect,
-                    ductWidthFeet: ductW,
-                    ductHeightFeet: ductH,
-                    clearanceAndInsulationFeet: clearanceAndInsulation,
-                    cancellationToken: token);
-            }, token).ContinueWith(task => Ui(() => OnSearchDone(task, extraction.Obstacles, doc, s.Position, e.Position)));
+            Task.Run(() => RouteEngine.Solve(prepared, token), token)
+                .ContinueWith(task => Ui(() => OnSearchDone(task, prepared, doc, generation)));
         }
 
-        private void OnSearchDone(Task<RouteResult> task, IReadOnlyList<IObstacle> obstacles, Document doc, Vec3 startPos, Vec3 endPos)
+        private void OnSearchDone(Task<RouteOutcome> task, PreparedRoute prepared, Document doc, int generation)
         {
             _vm.IsBusy = false;
+            if (generation != _searchGeneration) return; // a newer search superseded this one
 
-            if (task.IsFaulted || task.IsCanceled)
+            if (task.IsCanceled || (task.IsFaulted && task.Exception?.GetBaseException() is OperationCanceledException))
             {
-                _vm.AppendStatus("Search failed: " + (task.Exception?.GetBaseException().Message ?? "cancelled"));
+                _vm.AppendStatus("Search cancelled.");
+                return;
+            }
+            if (task.IsFaulted)
+            {
+                _vm.AppendStatus("Search failed: " + task.Exception?.GetBaseException().Message);
                 return;
             }
 
-            RouteResult result = task.Result;
-            if (!result.IsSuccess)
+            RouteOutcome outcome = task.Result;
+            foreach (string m in outcome.Messages) _vm.AppendStatus(m);
+
+            if (!outcome.Success)
             {
-                if (result.FailureReport != null)
+                if (outcome.BlockingElementIds.Count > 0)
                 {
-                    _vm.AppendStatus(result.FailureReport.FormattedSummary());
-                    if (result.BlockingElementIds.Count > 0)
-                    {
-                        _vm.Banner = $"Obstructed by element(s): {string.Join(", ", result.BlockingElementIds)}";
-                    }
-                }
-                else
-                {
-                    _vm.AppendStatus($"{result.Status}: {result.Message}");
+                    _vm.Banner = $"Obstructed by: {string.Join(", ", outcome.BlockingElementIds.Take(8))}{(outcome.BlockingElementIds.Count > 8 ? "…" : "")} (host elements selected in the view)";
+                    List<ElementId> hostIds = RouteEngine.ParseHostIds(outcome.BlockingElementIds);
+                    if (hostIds.Count > 0)
+                        Run(app => app.ActiveUIDocument?.Selection.SetElementIds(hostIds));
                 }
                 return;
             }
 
-            List<Vec3> aligned = EndpointAligner.Align(result.Points, startPos, endPos, obstacles);
-
-            // R-T2: independent exact collision check before anything reaches the Revit layer.
-            if (!CollisionVerifier.IsPathCollisionFree(aligned, obstacles))
-            {
-                _vm.AppendStatus("Route rejected: independent collision check failed. Increase clearance or move the connectors.");
-                return;
-            }
-
-            // Fitting feasibility check (FR-16)
-            var feasibility = FittingFeasibility.Verify(aligned, CoreUnits.MmToFeet(150.0));
-            if (!feasibility.IsFeasible)
-            {
-                foreach (var v in feasibility.Violations)
-                {
-                    _vm.AppendStatus("Fabrication warning: " + v);
-                }
-            }
-
-            _route = aligned;
+            _route = outcome.Path;
+            _prepared = prepared;
             _routeDocument = doc;
-            _vm.AppendStatus($"Route solved in {result.SearchTimeMs:F0} ms: {aligned.Count - 1} segments, {PathSimplifier.CountBends(aligned)} elbows, {UnitsText(PathSimplifier.ComputeTotalLength(aligned))}, 0 collisions");
 
             Run(app =>
             {
-                if (_route == null) return; // invalidated while queued
+                if (_route == null || app.ActiveUIDocument == null) return; // invalidated while queued
                 _preview.Show(app.ActiveUIDocument.Document, _route);
                 _vm.IsPreviewReady = true;
             });
@@ -273,12 +292,21 @@ namespace SmartMepRouter.Revit.Controller
 
         private void Generate(UIApplication app)
         {
-            if (_route == null || _start == null || _end == null) return;
+            if (_route == null || _prepared == null || _start == null || _end == null) return;
 
-            Document doc = app.ActiveUIDocument.Document;
-            if (!ReferenceEquals(doc, _routeDocument))
+            UIDocument? uidoc = app.ActiveUIDocument;
+            Document? doc = uidoc?.Document;
+            if (uidoc == null || doc == null || !ReferenceEquals(doc, _routeDocument))
             {
                 _vm.AppendStatus("The active document changed since the preview. Run Preview Path again.");
+                return;
+            }
+            if (RouteEngine.HasMoved(doc, _start) || RouteEngine.HasMoved(doc, _end))
+            {
+                _vm.AppendStatus("A connector moved since the preview. Run Preview Path again.");
+                _preview.Clear(doc);
+                DiscardRoute();
+                _vm.IsPreviewReady = false;
                 return;
             }
 
@@ -286,61 +314,18 @@ namespace SmartMepRouter.Revit.Controller
             try
             {
                 _preview.Clear(doc);
-
-                ConnectorInfo s = _start.Info;
-                ConnectorShape shape = _vm.IsRectangular ? ConnectorShape.Rectangular : ConnectorShape.Round;
-                Connector? startConn = ResolveConnector(doc, _start);
-                Connector? endConn = ResolveConnector(doc, _end);
-
-                DuctCreationResult result;
-                string elementNoun;
-
-                if (_vm.SelectedDiscipline == MepDiscipline.Pipe)
-                {
-                    elementNoun = "pipes";
-                    var pipeOptions = new PipeCreationOptions
-                    {
-                        DiameterFeet = s.DiameterFeet > 0 ? s.DiameterFeet : CoreUnits.MmToFeet(75.0),
-                        StartTerminalConnector = startConn,
-                        EndTerminalConnector = endConn
-                    };
-                    result = PipeBuilder.CreatePipeRoute(doc, _route, pipeOptions);
-                }
-                else if (_vm.SelectedDiscipline == MepDiscipline.CableTray)
-                {
-                    elementNoun = "cable trays";
-                    var trayOptions = new CableTrayCreationOptions
-                    {
-                        WidthFeet = s.WidthFeet > 0 ? s.WidthFeet : CoreUnits.MmToFeet(300.0),
-                        HeightFeet = s.HeightFeet > 0 ? s.HeightFeet : CoreUnits.MmToFeet(100.0),
-                        StartTerminalConnector = startConn,
-                        EndTerminalConnector = endConn
-                    };
-                    result = CableTrayBuilder.CreateCableTrayRoute(doc, _route, trayOptions);
-                }
-                else
-                {
-                    elementNoun = "ducts";
-                    var ductOptions = new DuctCreationOptions
-                    {
-                        Shape = shape,
-                        WidthFeet = s.WidthFeet > 0 ? s.WidthFeet : CoreUnits.MmToFeet(300.0),
-                        HeightFeet = s.HeightFeet > 0 ? s.HeightFeet : CoreUnits.MmToFeet(200.0),
-                        DiameterFeet = s.DiameterFeet > 0 ? s.DiameterFeet : CoreUnits.MmToFeet(300.0),
-                        StartTerminalConnector = startConn,
-                        EndTerminalConnector = endConn
-                    };
-                    result = DuctBuilder.CreateDuctRoute(doc, _route, ductOptions);
-                }
+                DuctCreationResult result = RouteEngine.Build(doc, _prepared, _route);
+                string noun = RouteEngine.NounFor(_prepared.Settings.Discipline);
 
                 if (result.Success)
                 {
-                    _vm.AppendStatus($"Created {result.DuctIds.Count} {elementNoun} and {result.FittingIds.Count} fittings. Ctrl+Z undoes them in one step.");
-                    foreach (var warning in result.Warnings)
-                    {
-                        _vm.AppendStatus("Warning: " + warning);
-                    }
-                    _route = null;
+                    _vm.AppendStatus($"Created {result.DuctIds.Count} {noun} and {result.FittingIds.Count} fittings. Ctrl+Z undoes them in one step.");
+                    foreach (string warning in result.Warnings) _vm.AppendStatus("Warning: " + warning);
+
+                    if (_vm.SelectAfterGenerate)
+                        uidoc.Selection.SetElementIds(result.DuctIds.Concat(result.FittingIds).ToList());
+
+                    DiscardRoute();
                     _vm.IsPreviewReady = false;
                 }
                 else
@@ -348,11 +333,11 @@ namespace SmartMepRouter.Revit.Controller
                     string failureMsg = "Generation failed, model unchanged: " + result.ErrorMessage;
                     if (result.FailingElementIds.Count > 0)
                     {
-                        failureMsg += $" (Failing Element IDs: {string.Join(", ", result.FailingElementIds)})";
+                        failureMsg += $" (Failing element IDs: {string.Join(", ", result.FailingElementIds)})";
+                        uidoc.Selection.SetElementIds(result.FailingElementIds.Where(id => doc.GetElement(id) != null).ToList());
                     }
                     _vm.AppendStatus(failureMsg);
-                    // Keep the route so the user can retry; redraw the preview we just cleared.
-                    _preview.Show(doc, _route);
+                    _preview.Show(doc, _route); // keep the route so the user can retry
                 }
             }
             finally
@@ -363,61 +348,11 @@ namespace SmartMepRouter.Revit.Controller
 
         // ------------------------------------------------------------- helpers
 
-        private ExtractionOptions BuildExtractionOptions(ConnectorInfo start)
+        private static string DescribeSize(ConnectorInfo i)
         {
-            ConnectorShape shape = _vm.IsRectangular ? ConnectorShape.Rectangular : ConnectorShape.Round;
-            double width = start.WidthFeet > 0 ? start.WidthFeet : CoreUnits.MmToFeet(300.0);
-            double height = start.HeightFeet > 0 ? start.HeightFeet : CoreUnits.MmToFeet(200.0);
-            double diameter = start.DiameterFeet > 0 ? start.DiameterFeet : CoreUnits.MmToFeet(300.0);
-
-            if (_vm.SelectedDiscipline == MepDiscipline.Pipe)
-            {
-                shape = ConnectorShape.Round;
-                diameter = start.DiameterFeet > 0 ? start.DiameterFeet : CoreUnits.MmToFeet(75.0);
-                width = diameter;
-                height = diameter;
-            }
-            else if (_vm.SelectedDiscipline == MepDiscipline.CableTray)
-            {
-                shape = ConnectorShape.Rectangular;
-                width = start.WidthFeet > 0 ? start.WidthFeet : CoreUnits.MmToFeet(300.0);
-                height = start.HeightFeet > 0 ? start.HeightFeet : CoreUnits.MmToFeet(100.0);
-            }
-            else if (shape == ConnectorShape.Round)
-            {
-                width = diameter;
-                height = diameter;
-            }
-
-            return new ExtractionOptions
-            {
-                Shape = shape,
-                IncludeStructuralColumns = _vm.IncludeColumns,
-                IncludeStructuralFraming = _vm.IncludeFraming,
-                IncludeWalls = _vm.IncludeWalls,
-                IncludeCeilings = _vm.IncludeCeilings,
-                ClearanceFeet = CoreUnits.MmToFeet(_vm.ClearanceMarginMm),
-                DuctWidthFeet = width,
-                DuctHeightFeet = height,
-                DiameterFeet = diameter
-            };
+            if (i.Shape == ConnectorShape.Round && i.DiameterFeet > 0) return $"Ø{Core.Geometry.Units.FeetToMm(i.DiameterFeet):F0}";
+            if (i.WidthFeet > 0 && i.HeightFeet > 0) return $"{Core.Geometry.Units.FeetToMm(i.WidthFeet):F0}×{Core.Geometry.Units.FeetToMm(i.HeightFeet):F0}";
+            return string.Empty;
         }
-
-        private static Connector? ResolveConnector(Document doc, PickedConnector picked)
-        {
-            Element? owner = doc.GetElement(picked.OwnerId);
-            ConnectorSet? connectors = owner is MEPCurve curve
-                ? curve.ConnectorManager?.Connectors
-                : (owner as FamilyInstance)?.MEPModel?.ConnectorManager?.Connectors;
-            if (connectors == null) return null;
-
-            foreach (Connector c in connectors)
-            {
-                if (c.Id == picked.ConnectorId) return c;
-            }
-            return null;
-        }
-
-        private static string UnitsText(double feet) => $"{CoreUnits.FeetToMm(feet) / 1000.0:F2} m";
     }
 }

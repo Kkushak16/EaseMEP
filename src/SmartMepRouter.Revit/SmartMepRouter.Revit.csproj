@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SmartMepRouter.RevitSelfTest" />
     <ProjectReference Include="..\SmartMepRouter.Core\SmartMepRouter.Core.csproj" />
     <ProjectReference Include="..\SmartMepRouter.UI\SmartMepRouter.UI.csproj" />
   </ItemGroup>
@@ -38,7 +39,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <AddinManifest Include="$(SolutionDir)addin\SmartMepRouter.addin" />
+      <AddinManifest Include="$(MSBuildThisFileDirectory)..\..\addin\SmartMepRouter.addin" />
       <BuildOutputFiles Include="$(TargetDir)*.*" />
     </ItemGroup>
 

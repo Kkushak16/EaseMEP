@@ -41,11 +41,23 @@ namespace SmartMepRouter.Revit.Extraction
 
             Aabb corridorAabb = SearchCorridorBuilder.ToAabb(corridorOutline);
 
+            // The search starts in the narrow corridor, but the router may widen it on retry. Extract over
+            // the widest area it can reach; previously obstacles outside the initial corridor were invisible
+            // to widened searches and to the collision verifier, so routes could pass through them.
+            Outline extractionOutline = options.WideningMarginFeet > 0
+                ? SearchCorridorBuilder.BuildCorridorOutline(
+                    start,
+                    end,
+                    options.CorridorMarginFeet + options.WideningMarginFeet,
+                    options.PlenumMinZFeet.HasValue ? options.PlenumMinZFeet - options.WideningMarginFeet : null,
+                    options.PlenumMaxZFeet.HasValue ? options.PlenumMaxZFeet + options.WideningMarginFeet : null)
+                : corridorOutline;
+
             // 2. Extract host document obstacles
-            List<IObstacle> hostObstacles = HostObstacleExtractor.Extract(doc, corridorOutline, options);
+            List<IObstacle> hostObstacles = HostObstacleExtractor.Extract(doc, extractionOutline, options);
 
             // 3. Extract linked model obstacles (if enabled)
-            List<IObstacle> linkObstacles = LinkObstacleExtractor.Extract(doc, corridorOutline, options, warnings);
+            List<IObstacle> linkObstacles = LinkObstacleExtractor.Extract(doc, extractionOutline, options, warnings);
 
             // 4. Combine all obstacles
             var allObstacles = new List<IObstacle>(hostObstacles.Count + linkObstacles.Count);

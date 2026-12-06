@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    In-Revit integration test (not shipped). Loaded only by scripts/revit-selftest.ps1, which installs a
+    temporary manifest, starts Revit with EASEMEP_SELFTEST_* set, waits for the log and removes the manifest.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SmartMepRouter.Revit\SmartMepRouter.Revit.csproj" SetTargetFramework="TargetFramework=net8.0-windows" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2025.4.60" PrivateAssets="All" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2025.4.60" PrivateAssets="All" />
+  </ItemGroup>
+
+</Project>

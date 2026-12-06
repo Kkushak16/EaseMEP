@@ -68,6 +68,17 @@ namespace SmartMepRouter.Core.Search
 
             while (true)
             {
+                // Voxelizing a large obstacle set is not free; honour cancellation before each attempt
+                // instead of only inside the A* loop (which polls every 256 expansions).
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    var cancelReport = new FailureReport(
+                        FailureReasonCode.Cancelled,
+                        "The routing operation was cancelled by the user.",
+                        retryAttempts: retriesAttempted);
+                    return RouteResult.FromFailureReport(RoutingStatus.Cancelled, cancelReport);
+                }
+
                 var grid = new SparseGrid(startPos, cellSizeFeet, currentBounds, enableDirectional: enableDirectional);
 
                 foreach (IObstacle obstacle in obstacles)

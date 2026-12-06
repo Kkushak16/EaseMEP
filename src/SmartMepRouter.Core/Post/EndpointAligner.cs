@@ -31,35 +31,12 @@ namespace SmartMepRouter.Core.Post
                 return new List<Vec3> { exactStart, exactEnd };
             }
 
-            var aligned = new List<Vec3>(corners);
-            aligned[0] = exactStart;
-            aligned[aligned.Count - 1] = exactEnd;
-
-            if (aligned.Count == 2)
+            if (!TryAlignOrthogonal(corners, exactStart, exactEnd, out List<Vec3> aligned))
             {
-                // Single straight segment
-                if (obstacles != null && !CollisionVerifier.IsPathCollisionFree(aligned, obstacles))
-                {
-                    return new List<Vec3>(corners);
-                }
-                return aligned;
-            }
-
-            // Align first intermediate corner with exact start position along departure axis
-            Vec3 seg0 = corners[1] - corners[0];
-            aligned[1] = AlignIntermediateCorner(exactStart, aligned[1], seg0);
-
-            // Align last intermediate corner with exact end position along arrival axis
-            int n = aligned.Count;
-            Vec3 segLast = corners[n - 1] - corners[n - 2];
-            aligned[n - 2] = AlignIntermediateCorner(exactEnd, aligned[n - 2], -segLast);
-
-            // If 4 or more points, ensure intermediate segments between index 1 and n-2 remain orthogonal
-            if (aligned.Count == 4)
-            {
-                // For a 3-segment route: start -> c1 -> c2 -> end
-                // Middle segment (c1 -> c2) must also be rectilinear
-                AdjustMiddleSegment(aligned);
+                // No alignment exists that keeps every leg parallel to its original direction
+                // (e.g. a connector offset along an axis the route never travels). Snapping anyway
+                // would create skewed legs next to elbows, so keep the original route.
+                return new List<Vec3>(corners);
             }
 
             // Simplify collinear points that may have collapsed during alignment
@@ -75,55 +52,76 @@ namespace SmartMepRouter.Core.Post
             return result;
         }
 
-        private static Vec3 AlignIntermediateCorner(Vec3 exactPoint, Vec3 corner, Vec3 segmentDir)
+        /// <summary>
+        /// Moves the route ends onto the exact connector positions while keeping every leg parallel to
+        /// its original direction. An endpoint offset is propagated along the polyline: each leg absorbs
+        /// the component of the offset along its own direction (it just gets longer or shorter) and passes
+        /// the perpendicular remainder on to the next corner. Works for cardinal and 45-degree legs and for
+        /// any number of corners. No obstacle checking is performed.
+        /// </summary>
+        /// <param name="corners">Route corners (at least two points).</param>
+        /// <param name="exactStart">Exact start connector position in decimal feet.</param>
+        /// <param name="exactEnd">Exact end connector position in decimal feet.</param>
+        /// <param name="aligned">The aligned corners when successful; otherwise a copy of <paramref name="corners"/>.</param>
+        /// <returns>False when no direction-preserving alignment exists (an offset reaches the opposite end,
+        /// or a leg would collapse or reverse).</returns>
+        public static bool TryAlignOrthogonal(IReadOnlyList<Vec3> corners, Vec3 exactStart, Vec3 exactEnd, out List<Vec3> aligned)
         {
-            double absX = Math.Abs(segmentDir.X);
-            double absY = Math.Abs(segmentDir.Y);
-            double absZ = Math.Abs(segmentDir.Z);
+            if (corners == null) throw new ArgumentNullException(nameof(corners));
+            aligned = new List<Vec3>(corners);
+            int n = corners.Count;
+            if (n < 2) return false;
 
-            if (absX >= absY && absX >= absZ)
+            var dirs = new Vec3[n - 1];
+            for (int i = 0; i < n - 1; i++)
             {
-                // Segment is along X: retain corner.X, snap Y and Z to exactPoint
-                return new Vec3(corner.X, exactPoint.Y, exactPoint.Z);
+                dirs[i] = (corners[i + 1] - corners[i]).Normalize();
             }
-            if (absY >= absX && absY >= absZ)
-            {
-                // Segment is along Y: retain corner.Y, snap X and Z to exactPoint
-                return new Vec3(exactPoint.X, corner.Y, exactPoint.Z);
-            }
-            // Segment is along Z: retain corner.Z, snap X and Y to exactPoint
-            return new Vec3(exactPoint.X, exactPoint.Y, corner.Z);
-        }
 
-        private static void AdjustMiddleSegment(List<Vec3> pts)
-        {
-            // pts: [0]=start, [1]=c1, [2]=c2, [3]=end
-            // Determine primary axis of middle segment
-            Vec3 midDir = pts[2] - pts[1];
-            double absX = Math.Abs(midDir.X);
-            double absY = Math.Abs(midDir.Y);
-            double absZ = Math.Abs(midDir.Z);
+            const double residualEps = 1e-9;
 
-            // If the middle segment is a 45-degree planar diagonal, preserve its diagonal geometry
-            if (absX > 0.05 && absY > 0.05 && Math.Abs(absX - absY) < 0.25 && absZ < 0.05) return;
-            if (absX > 0.05 && absZ > 0.05 && Math.Abs(absX - absZ) < 0.25 && absY < 0.05) return;
-            if (absY > 0.05 && absZ > 0.05 && Math.Abs(absY - absZ) < 0.25 && absX < 0.05) return;
+            // Start side: propagate forward.
+            Vec3 r = exactStart - aligned[0];
+            aligned[0] = exactStart;
+            for (int i = 0; i < n - 1 && r.LengthSquared() > residualEps * residualEps; i++)
+            {
+                r = r - dirs[i] * r.Dot(dirs[i]);
+                if (r.LengthSquared() <= residualEps * residualEps) break;
+                aligned[i + 1] = aligned[i + 1] + r;
+            }
 
-            if (absX >= absY && absX >= absZ)
+            // End side: propagate backward.
+            r = exactEnd - aligned[n - 1];
+            aligned[n - 1] = exactEnd;
+            for (int i = n - 2; i >= 0 && r.LengthSquared() > residualEps * residualEps; i--)
             {
-                // Middle segment is primarily along X: equalize Y and Z
-                pts[2] = new Vec3(pts[2].X, pts[1].Y, pts[1].Z);
+                r = r - dirs[i] * r.Dot(dirs[i]);
+                if (r.LengthSquared() <= residualEps * residualEps) break;
+                aligned[i] = aligned[i] + r;
             }
-            else if (absY >= absX && absY >= absZ)
+
+            bool ok = aligned[0].Equals(exactStart) && aligned[n - 1].Equals(exactEnd);
+            for (int i = 0; ok && i < n - 1; i++)
             {
-                // Middle segment is primarily along Y: equalize X and Z
-                pts[2] = new Vec3(pts[1].X, pts[2].Y, pts[1].Z);
+                Vec3 seg = aligned[i + 1] - aligned[i];
+                double len = seg.Length();
+                if (dirs[i].LengthSquared() < 0.5)
+                {
+                    // Degenerate input leg: must stay degenerate.
+                    ok = len < Vec3.Tolerance;
+                    continue;
+                }
+                if (len < Vec3.Tolerance || !(seg / len).Equals(dirs[i]))
+                {
+                    ok = false;
+                }
             }
-            else
+
+            if (!ok)
             {
-                // Middle segment is primarily along Z: equalize X and Y
-                pts[2] = new Vec3(pts[1].X, pts[1].Y, pts[2].Z);
+                aligned = new List<Vec3>(corners);
             }
+            return ok;
         }
     }
 }

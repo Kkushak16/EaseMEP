@@ -27,6 +27,11 @@ namespace SmartMepRouter.UI.ViewModels
         private bool _includeFraming = true;
         private bool _includeWalls = true;
         private bool _includeCeilings = false;
+        private bool _includeExistingMep = true;
+        private bool _includeKeepOutZones = true;
+        private bool _includeLinks = true;
+        private bool _selectAfterGenerate = true;
+        private double _insulationMm = 25.0;
         private double _clearanceMarginMm = 100.0;
         private string _clearanceError = string.Empty;
 
@@ -109,6 +114,45 @@ namespace SmartMepRouter.UI.ViewModels
             set { if (SetField(ref _includeCeilings, value)) InvalidatePreview(); }
         }
 
+        /// <summary>Existing MEP fittings, accessories, trays, conduits and equipment block the route.</summary>
+        public bool IncludeExistingMep
+        {
+            get => _includeExistingMep;
+            set { if (SetField(ref _includeExistingMep, value)) InvalidatePreview(); }
+        }
+
+        /// <summary>Generic models, including EaseMEP keep-out zones, block the route.</summary>
+        public bool IncludeKeepOutZones
+        {
+            get => _includeKeepOutZones;
+            set { if (SetField(ref _includeKeepOutZones, value)) InvalidatePreview(); }
+        }
+
+        /// <summary>Elements of loaded linked models block the route.</summary>
+        public bool IncludeLinks
+        {
+            get => _includeLinks;
+            set { if (SetField(ref _includeLinks, value)) InvalidatePreview(); }
+        }
+
+        /// <summary>After Generate, select the new elements in Revit so they can be tagged/edited at once.</summary>
+        public bool SelectAfterGenerate
+        {
+            get => _selectAfterGenerate;
+            set { SetField(ref _selectAfterGenerate, value); }
+        }
+
+        /// <summary>Insulation / lining thickness in millimetres added around the run (0 or more).</summary>
+        public double InsulationMm
+        {
+            get => _insulationMm;
+            set
+            {
+                double v = double.IsNaN(value) || double.IsInfinity(value) || value < 0 ? 0.0 : value;
+                if (SetField(ref _insulationMm, v)) InvalidatePreview();
+            }
+        }
+
         /// <summary>Wall/column clearance margin in millimetres. Must be strictly positive.</summary>
         public double ClearanceMarginMm
         {
@@ -160,6 +204,27 @@ namespace SmartMepRouter.UI.ViewModels
         }
 
         public bool Allow45DegreeBends => _selectedAllowedBends != null && _selectedAllowedBends.Contains("45");
+
+        private string _endpointError = string.Empty;
+
+        /// <summary>Why the picked pair cannot be routed (e.g. discipline mismatch). Empty when OK.</summary>
+        public string EndpointError
+        {
+            get => _endpointError;
+            set { if (SetField(ref _endpointError, value ?? string.Empty)) { OnPropertyChanged(nameof(HasEndpointError)); RaiseStateChanged(); } }
+        }
+
+        public bool HasEndpointError => !string.IsNullOrEmpty(_endpointError);
+
+        /// <summary>
+        /// Call after (re)picking an endpoint. Re-picking used to leave IsStartPicked unchanged (true→true),
+        /// so the old preview stayed "ready" and Generate built the OLD path onto the NEW connectors.
+        /// </summary>
+        public void NotifyEndpointChanged()
+        {
+            InvalidatePreview();
+            RaiseStateChanged();
+        }
 
         public string SelectedOptimization
         {
@@ -247,9 +312,9 @@ namespace SmartMepRouter.UI.ViewModels
         /// <summary>Label of the toggle: names the theme the click switches to.</summary>
         public string ThemeButtonText => IsDarkTheme ? "Light" : "Dark";
 
-        public bool CanPreview => IsBusy || (IsStartPicked && IsEndPicked && !HasClearanceError && !IsPicking);
+        public bool CanPreview => IsBusy || (IsStartPicked && IsEndPicked && !HasClearanceError && !HasEndpointError && !IsPicking);
 
-        public bool CanGenerate => !IsBusy && !IsPicking && IsStartPicked && IsEndPicked && !HasClearanceError && IsPreviewReady;
+        public bool CanGenerate => !IsBusy && !IsPicking && IsStartPicked && IsEndPicked && !HasClearanceError && !HasEndpointError && IsPreviewReady;
 
         public string PreviewButtonText => IsBusy ? "Cancel" : "Preview Path";
 
@@ -292,6 +357,12 @@ namespace SmartMepRouter.UI.ViewModels
                 SelectedOptimization = s.Optimization;
             if (!string.IsNullOrEmpty(s.Discipline) && Enum.TryParse(s.Discipline, out MepDiscipline disc))
                 SelectedDiscipline = disc;
+            SelectedAllowedBends = s.Allow45DegreeBends ? Bends45And90 : Bends90Only;
+            InsulationMm = s.InsulationMm;
+            IncludeExistingMep = s.IncludeExistingMep;
+            IncludeKeepOutZones = s.IncludeKeepOutZones;
+            IncludeLinks = s.IncludeLinks;
+            SelectAfterGenerate = s.SelectAfterGenerate;
         }
 
         public UserSettings ToSettings() => new UserSettings
@@ -304,7 +375,13 @@ namespace SmartMepRouter.UI.ViewModels
             ClearanceMarginMm = ClearanceMarginMm,
             Optimization = SelectedOptimization,
             Theme = IsDarkTheme ? "Dark" : "Light",
-            Discipline = SelectedDiscipline.ToString()
+            Discipline = SelectedDiscipline.ToString(),
+            Allow45DegreeBends = Allow45DegreeBends,
+            InsulationMm = InsulationMm,
+            IncludeExistingMep = IncludeExistingMep,
+            IncludeKeepOutZones = IncludeKeepOutZones,
+            IncludeLinks = IncludeLinks,
+            SelectAfterGenerate = SelectAfterGenerate
         };
 
         private void InvalidatePreview()

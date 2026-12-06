@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Autodesk%20Revit%202024--2027-blue?style=for-the-badge&logo=autodesk" alt="Revit 2024-2027" />
   <img src="https://img.shields.io/badge/.NET%20Framework-4.8%20%7C%208.0-purple?style=for-the-badge&logo=dotnet" alt=".NET 4.8 / 8.0" />
-  <img src="https://img.shields.io/badge/Core%20Tests-82%20Passed%20(100%25)-success?style=for-the-badge&logo=checkmarx" alt="Tests 82 Passed" />
+  <img src="https://img.shields.io/badge/Core%20Tests-107%20Passed%20(100%25)-success?style=for-the-badge&logo=checkmarx" alt="Tests 107 Passed" />
   <img src="https://img.shields.io/badge/Benchmark%20Success-53%2F53%20(100%25)-brightgreen?style=for-the-badge" alt="Benchmark 100%" />
   <img src="https://img.shields.io/badge/Collisions-0-brightgreen?style=for-the-badge" alt="0 Collisions" />
   <img src="https://img.shields.io/badge/Paper%20Gate-GO%20(Auton%20in%20Constr)-orange?style=for-the-badge" alt="Paper Gate GO" />
@@ -178,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy.ps1 -RevitVersion 2027
 # Build solution across both net48 and net8.0-windows targets
 dotnet build SmartMepRouter.sln -c Debug
 
-# Run all 82 automated unit tests
+# Run all 107 automated unit tests
 dotnet test SmartMepRouter.sln
 
 # Run 53-scene automated benchmark suite
@@ -192,19 +192,31 @@ dotnet run --project tests/SmartMepRouter.Bench
 EaseMEP runs as a lightweight, modeless add-in directly within your active Revit session:
 
 ### 1. Launch from the Ribbon
-- In Autodesk Revit, click on the **Smart MEP Router** tab in the top ribbon.
-- Click **Auto-Route** in the **Routing Engine** panel.
-- The modeless dark-themed UI window opens without locking Revit's viewport.
+Open the **EaseMEP** tab. It has three panels:
+
+| Panel | Button | What it does |
+|---|---|---|
+| Routing | **Smart Route** | The dialog: pick two connectors (or a connector and a free point), preview, then generate. |
+| Routing | **Quick Route** | Pick start, then end. The run is built at once with the last Smart Route settings. It repeats until you press Esc. |
+| Routing | **Batch Route** | Pick many start/end pairs, then route them all. Large runs go first, later runs avoid earlier ones, and the whole batch is one undo step. |
+| Routing | **Connect to Main** | Pick a main duct or pipe, then select any number of terminals (air terminals, fixtures, equipment, open ends). Each gets a clash-free branch that arrives square to the main and is joined with a takeoff or tee. Failed terminals are listed and selected; the rest are one undo step. |
+| Coordination | **Clash Check** | Checks the selected runs (or all runs in the active view) against columns and beams in the host and links, and lists wall/floor penetrations that need sleeves. |
+| Coordination | **Auto Sleeves** | Places a sleeve wherever the selected runs (or all runs in the view) pass through a wall or floor, in the host or a loaded link, using the exact wall/floor solids. Sized to run + insulation + 25 mm gap, floor sleeves stand 50 mm proud, marked `SLV-###` with the size in Comments. Re-running skips sleeved penetrations. Optional: cut openings in host walls/floors. |
+| Coordination | **Open Ends** | Selects every duct, pipe, tray, conduit, fitting and accessory that has an unconnected end. |
+| Coordination | **Keep-Out Zone** | Drag a rectangle in a plan view to reserve a no-go volume that the router avoids. |
+| Help | **About** | Quick-start guide and the location of the settings and logs. |
 
 ### 2. Pick Source & Target Connectors
 - Click **Pick Start Connector** and click any equipment port (e.g., AHU discharge, pump, electrical tray).
-- Click **Pick End Connector** and click your destination (e.g., terminal unit, riser, diffuser).
+- Click **Pick End Connector** and click your destination (e.g., terminal unit, riser, diffuser), or **…or pick a free end point** to end the run open at any face.
+- If you click near an end that is already connected, EaseMEP picks the nearest free connector on that element instead.
+- A discipline mismatch (for example, a duct start and a pipe end) is flagged straight away, and Preview stays disabled.
 - EaseMEP reads exact 3D coordinates, orientation vector, dimensions, and system domain.
 
 ### 3. Set Obstacle Filters & Clearance
-- Toggle obstacle categories: **Structural Columns**, **Structural Framing (Beams)**, **Walls**, **Pipes**, or **Cable Trays**.
+- Toggle obstacle categories: **Structural Columns**, **Structural Framing (Beams)**, **Walls**, **Ceilings**, **Existing MEP / Equipment** (fittings, accessories, trays, conduits, equipment), **Keep-out Zones**, and **Linked Models**. Floors and existing ducts and pipes are always obstacles.
 - Linked architectural and structural models are automatically transformed into host coordinates.
-- Set **Clearance Margin** (default: `25 mm` / `1 in`). The router inflates obstacles by $Clearance + Insulation + \frac{\max(w,h)}{2}$.
+- Set **Clearance Margin** (default: `100 mm`) and **Insulation / Lining** (default: `25 mm`). The router inflates obstacles by $Clearance + Insulation + \frac{\max(w,h)}{2}$.
 
 ### 4. Choose Geometry Preferences & Discipline
 - **Discipline**: Auto-detects or switch between **Duct**, **Pipe**, and **Cable Tray**.
@@ -257,3 +269,7 @@ Designed and built under clean-room engineering rules.
 - **Rule R-A3**: Decimal feet internally; unit conversion strictly at UI boundaries.
 - **Rule R-A5**: Atomic transaction integrity with full rollback on error.
 - **Rule R-T2**: Strict independent geometric collision verification.
+
+## In-Revit integration test
+
+`scripts/revit-selftest.ps1` builds everything, copies the Snowdon Towers HVAC sample (plus its linked architecture/structure) to `%TEMP%\easemep-selftest`, starts Revit with a temporary test add-in, builds test scenes next to the model, runs Connect to Main (duct + pipe), Auto Sleeves (test scene + the whole real model incl. links) and a route over a wall, prints PASS/FAIL lines and exits Revit. The sample is never saved, and the temporary manifest is removed afterwards. Close Revit before running it, and click "Load Once" when Revit asks about the unsigned add-ins.

@@ -45,6 +45,12 @@ namespace SmartMepRouter.Core.Search
         {
             var stopwatch = Stopwatch.StartNew();
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                stopwatch.Stop();
+                return CancelledResult(0, stopwatch.Elapsed.TotalMilliseconds);
+            }
+
             GridCell startCell = grid.WorldToCell(startPos);
             GridCell goalCell = grid.WorldToCell(endPos);
 
@@ -136,21 +142,38 @@ namespace SmartMepRouter.Core.Search
                 return new RouteResult(RoutingStatus.Success, singlePointList, 0.0, 0, 1, stopwatch.Elapsed.TotalMilliseconds);
             }
 
-            var openHeap = new MinHeap<SearchNode>(256, new SearchNodeComparer());
-            var closedCost = new Dictionary<RouteState, double>();
-            var nodePool = new List<NodeRecord>(512);
+            // ---------------------------------------------------------------------------------
+            // Search setup. States are (cell, incoming direction, capped run length). Each state is
+            // packed into a single long key (dense corridor cell index x direction x run) so the
+            // best-g map avoids struct hashing; transition validity, angle classes and move costs
+            // are precomputed tables, so the inner loop does no trigonometry and no allocation.
+            // ---------------------------------------------------------------------------------
+            bool allow45 = _costModel.Allow45DegreeBends;
+            Direction3D[] candidateDirections = allow45 ? Direction3DExtensions.AllDirections : Direction3DExtensions.AllCardinal;
+            int maxRunToTrack = Math.Max(1, Math.Max(_costModel.MinRunCells, Math.Max(_costModel.StartStubCells, _costModel.EndStubCells)));
+            int runStride = maxRunToTrack + 1;
+            double cellSize = grid.CellSizeFeet;
 
-            long sequenceCounter = 0;
+            GridCell minCell = grid.MinCorridorCell;
+            GridCell maxCell = grid.MaxCorridorCell;
+            long spanX = (long)maxCell.X - minCell.X + 1;
+            long spanY = (long)maxCell.Y - minCell.Y + 1;
 
-            // Initialize start state
-            RouteState initialState = new RouteState(startCell, startDir, 0);
-            double initialH = ComputeHeuristic(startCell, goalCell, grid.CellSizeFeet);
+            double[] moveCost = BuildMoveCostTable(cellSize);
+            var heuristic = new Heuristic(_costModel, goalCell, expectedGoalArrivalDir, cellSize);
 
-            int startNodeIndex = nodePool.Count;
-            nodePool.Add(new NodeRecord(initialState, -1, 0.0));
+            int startStubCells = _costModel.StartStubCells;
+            int minRunCells = _costModel.MinRunCells;
+            var (stubDx, stubDy, stubDz) = startDir.ToOffset();
 
-            openHeap.Push(new SearchNode(initialState, 0.0, initialH, sequenceCounter++, startNodeIndex));
-            closedCost[initialState] = 0.0;
+            var open = new OpenList(256);
+            var bestNodeForState = new Dictionary<long, int>(1024);
+            var nodes = new NodeStore(512);
+
+            int startNodeIndex = nodes.Add(startCell, startDir, 0, -1, 0.0);
+            long startKey = PackState(startCell, startDir, 0, minCell, spanX, spanY, runStride);
+            bestNodeForState[startKey] = startNodeIndex;
+            open.Push(heuristic.Evaluate(startCell, startDir), 0.0, startNodeIndex);
 
             int nodesExpanded = 0;
             int goalNodeIndex = -1;
@@ -159,35 +182,51 @@ namespace SmartMepRouter.Core.Search
             GridCell closestCell = startCell;
             int maxBudget = _costModel.MaxNodesToExpand > 0 ? _costModel.MaxNodesToExpand : 150000;
 
-            while (openHeap.Count > 0)
+            while (open.Count > 0)
             {
-                SearchNode current = openHeap.Pop();
-                RouteState currState = current.State;
+                open.Pop(out double currentG, out int currentIndex);
+                ref NodeRecord current = ref nodes.Get(currentIndex);
+                GridCell currCell = current.Cell;
+                Direction3D currDir = current.Direction;
+                int currRun = current.RunLength;
+
+                // Stale heap entry: a cheaper route to this exact state was pushed later.
+                long currKey = PackState(currCell, currDir, currRun, minCell, spanX, spanY, runStride);
+                if (bestNodeForState[currKey] != currentIndex)
+                    continue;
 
                 // Track closest approach to goal for failure diagnostics
-                int dist = Math.Abs(currState.Cell.X - goalCell.X) + Math.Abs(currState.Cell.Y - goalCell.Y) + Math.Abs(currState.Cell.Z - goalCell.Z);
+                int dist = Math.Abs(currCell.X - goalCell.X) + Math.Abs(currCell.Y - goalCell.Y) + Math.Abs(currCell.Z - goalCell.Z);
                 if (dist < minManhattanDist)
                 {
                     minManhattanDist = dist;
-                    closestCell = currState.Cell;
+                    closestCell = currCell;
                 }
 
-                // If a strictly cheaper route to this state was already processed, skip
-                if (closedCost.TryGetValue(currState, out double bestG) && current.G > bestG + 1e-7)
-                    continue;
-
                 nodesExpanded++;
+
+                // Goal check (before the budget check so a goal popped on the last budgeted
+                // expansion is still accepted).
+                if (currCell == goalCell)
+                {
+                    bool endDirMatches = (expectedGoalArrivalDir == Direction3D.None) ||
+                                         (currDir == expectedGoalArrivalDir);
+
+                    bool endStubMatches = (expectedGoalArrivalDir == Direction3D.None) ||
+                                          (currRun >= _costModel.EndStubCells);
+
+                    if (endDirMatches && endStubMatches)
+                    {
+                        goalNodeIndex = currentIndex;
+                        break;
+                    }
+                }
 
                 // Responsive cancellation check
                 if ((nodesExpanded & 255) == 0 && cancellationToken.IsCancellationRequested)
                 {
                     stopwatch.Stop();
-                    var cancelReport = new FailureReport(
-                        FailureReasonCode.Cancelled,
-                        "The routing operation was cancelled by the user.",
-                        nodesExpanded: nodesExpanded,
-                        elapsedMs: stopwatch.Elapsed.TotalMilliseconds);
-                    return RouteResult.FromFailureReport(RoutingStatus.Cancelled, cancelReport, nodesExpanded: nodesExpanded, searchTimeMs: stopwatch.Elapsed.TotalMilliseconds);
+                    return CancelledResult(nodesExpanded, stopwatch.Elapsed.TotalMilliseconds);
                 }
 
                 // Search budget protection
@@ -209,111 +248,77 @@ namespace SmartMepRouter.Core.Search
                     return RouteResult.FromFailureReport(RoutingStatus.NoPath, budgetReport, nodesExpanded: nodesExpanded, searchTimeMs: stopwatch.Elapsed.TotalMilliseconds);
                 }
 
-                // Goal check
-                if (currState.Cell == goalCell)
-                {
-                    bool endDirMatches = (expectedGoalArrivalDir == Direction3D.None) ||
-                                         (currState.Direction == expectedGoalArrivalDir);
+                bool atStartCell = currCell == startCell;
 
-                    bool endStubMatches = (expectedGoalArrivalDir == Direction3D.None) ||
-                                          (currState.RunLength >= _costModel.EndStubCells);
+                // The departure stub constraint applies only while still on the initial straight
+                // leg leaving the start connector, not to every later run that happens to point the
+                // same way (that over-constrained the search and could miss valid routes).
+                bool inStartStub = startDir != Direction3D.None &&
+                                   currDir == startDir &&
+                                   currRun < startStubCells &&
+                                   currCell.X == startCell.X + stubDx * currRun &&
+                                   currCell.Y == startCell.Y + stubDy * currRun &&
+                                   currCell.Z == startCell.Z + stubDz * currRun;
 
-                    if (endDirMatches && endStubMatches)
-                    {
-                        goalNodeIndex = current.NodeIndex;
-                        break;
-                    }
-                }
-
-                // Explore candidate directions (6 cardinal or 18 with 45-degree planar diagonals)
-                Direction3D[] candidateDirections = _costModel.Allow45DegreeBends
-                    ? Direction3DExtensions.AllDirections
-                    : Direction3DExtensions.AllCardinal;
+                int fromIndex = (int)currDir * DirCount;
 
                 for (int i = 0; i < candidateDirections.Length; i++)
                 {
                     Direction3D nextDir = candidateDirections[i];
+                    int transition = fromIndex + (int)nextDir;
 
-                    // 1. Prevent 180-degree immediate reversal and enforce standard HVAC transition angles
-                    if (currState.Direction != Direction3D.None && nextDir.IsOpposite(currState.Direction))
+                    // 1. Reject reversals and non-standard / non-coplanar elbows (precomputed)
+                    byte kind = TransitionKind[transition];
+                    if (kind == TransitionInvalid)
                         continue;
 
-                    if (!Direction3DExtensions.IsValidHVACTransition(currState.Direction, nextDir, out double angleDeg))
-                        continue;
-
-                    bool isTurn = currState.Direction != Direction3D.None && nextDir != currState.Direction;
+                    bool isTurn = kind == TransitionTurn45 || kind == TransitionTurn90;
 
                     // 2. Enforce start connector stub (FR-18)
-                    if (currState.Cell == startCell && startDir != Direction3D.None && nextDir != startDir)
+                    if (atStartCell && startDir != Direction3D.None && nextDir != startDir)
                         continue;
 
-                    if (isTurn && startDir != Direction3D.None && currState.Direction == startDir && currState.RunLength < _costModel.StartStubCells)
+                    if (isTurn && inStartStub)
                         continue;
 
                     // 3. Enforce minimum straight length between turns (FR-16)
-                    if (isTurn && currState.RunLength < _costModel.MinRunCells)
+                    if (isTurn && currRun < minRunCells)
                         continue;
 
                     // Calculate next cell position
-                    var offset = nextDir.ToOffset();
-                    GridCell nextCell = currState.Cell + offset;
+                    int d = (int)nextDir;
+                    GridCell nextCell = new GridCell(currCell.X + OffX[d], currCell.Y + OffY[d], currCell.Z + OffZ[d]);
 
                     // 4. Obstacle & corridor collision check (supports directional inflation)
                     if (grid.IsBlocked(nextCell, nextDir))
                         continue;
 
                     // 5. Flanking swept collision check for diagonal moves (prevents corner-cutting between obstacles)
-                    if (nextDir.IsDiagonal())
+                    if (IsDiagonalDir[d])
                     {
-                        var (f1Offset, f2Offset) = nextDir.GetFlankingOffsets();
-                        GridCell f1 = currState.Cell + f1Offset;
-                        GridCell f2 = currState.Cell + f2Offset;
+                        GridCell f1 = new GridCell(currCell.X + Flank1X[d], currCell.Y + Flank1Y[d], currCell.Z + Flank1Z[d]);
+                        GridCell f2 = new GridCell(currCell.X + Flank2X[d], currCell.Y + Flank2Y[d], currCell.Z + Flank2Z[d]);
                         if (grid.IsBlocked(f1, nextDir) || grid.IsBlocked(f2, nextDir))
                             continue;
                     }
 
-                    // Compute transition run length, capped at maximum required constraint
-                    int maxRunToTrack = Math.Max(_costModel.MinRunCells, Math.Max(_costModel.StartStubCells, _costModel.EndStubCells));
-                    int nextRun = (!isTurn && currState.Direction != Direction3D.None)
-                        ? Math.Min(currState.RunLength + 1, maxRunToTrack)
+                    // Transition run length, capped at maximum required constraint
+                    int nextRun = (!isTurn && currDir != Direction3D.None)
+                        ? Math.Min(currRun + 1, maxRunToTrack)
                         : 1;
 
-                    // Calculate movement cost
-                    double stepRatio = nextDir.StepDistanceRatio();
-                    double moveCost = _costModel.WeightLength * (stepRatio * grid.CellSizeFeet);
-                    if (isTurn)
+                    double newG = currentG + moveCost[transition];
+                    long nextKey = PackState(nextCell, nextDir, nextRun, minCell, spanX, spanY, runStride);
+
+                    if (bestNodeForState.TryGetValue(nextKey, out int existingIndex) &&
+                        !(newG < nodes.Get(existingIndex).G - 1e-7))
                     {
-                        if (Math.Abs(angleDeg - 45.0) < 1.0)
-                        {
-                            moveCost += _costModel.WeightBend45;
-                            if (nextDir.IsVertical() || currState.Direction.IsVertical())
-                            {
-                                moveCost += _costModel.WeightVertical * 0.5;
-                            }
-                        }
-                        else
-                        {
-                            moveCost += _costModel.WeightBend;
-                            if (nextDir.IsVertical() || currState.Direction.IsVertical())
-                            {
-                                moveCost += _costModel.WeightVertical;
-                            }
-                        }
+                        continue;
                     }
 
-                    double newG = current.G + moveCost;
-                    RouteState nextState = new RouteState(nextCell, nextDir, nextRun);
-
-                    if (!closedCost.TryGetValue(nextState, out double existingG) || newG < existingG - 1e-7)
-                    {
-                        closedCost[nextState] = newG;
-                        double nextH = ComputeHeuristic(nextCell, goalCell, grid.CellSizeFeet);
-
-                        int nextIndex = nodePool.Count;
-                        nodePool.Add(new NodeRecord(nextState, current.NodeIndex, newG));
-
-                        openHeap.Push(new SearchNode(nextState, newG, newG + nextH, sequenceCounter++, nextIndex));
-                    }
+                    int nextIndex = nodes.Add(nextCell, nextDir, nextRun, currentIndex, newG);
+                    bestNodeForState[nextKey] = nextIndex;
+                    open.Push(newG + heuristic.Evaluate(nextCell, nextDir), newG, nextIndex);
                 }
             }
 
@@ -343,27 +348,39 @@ namespace SmartMepRouter.Core.Search
                 return RouteResult.FromFailureReport(RoutingStatus.NoPath, report, nodesExpanded: nodesExpanded, searchTimeMs: elapsedMs);
             }
 
-            // Reconstruct path
-            var rawPoints = new List<Vec3>();
+            // Reconstruct the lattice path (cell centres only)
+            var latticePoints = new List<Vec3>();
             int trace = goalNodeIndex;
             while (trace != -1)
             {
-                NodeRecord record = nodePool[trace];
-                rawPoints.Add(grid.CellToWorld(record.State.Cell));
+                ref NodeRecord record = ref nodes.Get(trace);
+                latticePoints.Add(grid.CellToWorld(record.Cell));
                 trace = record.ParentIndex;
             }
 
-            rawPoints.Reverse();
+            latticePoints.Reverse();
 
-            // Ensure exact connector start and end positions
-            if (rawPoints.Count > 0)
+            // Simplify the pure lattice path first, then move its ends onto the exact connector
+            // positions. Overwriting the first/last lattice point before simplification (old
+            // behaviour) skewed the end legs of off-grid connectors and created spurious corners.
+            List<Vec3> latticeCorners = PathSimplifier.CompressCollinear(latticePoints);
+            List<Vec3> corners;
+            if (latticeCorners.Count >= 2 &&
+                EndpointAligner.TryAlignOrthogonal(latticeCorners, startPos, endPos, out List<Vec3> aligned))
             {
-                rawPoints[0] = startPos;
-                rawPoints[rawPoints.Count - 1] = endPos;
+                corners = PathSimplifier.CompressCollinear(aligned);
+            }
+            else
+            {
+                // No direction-preserving alignment exists: snap the ends (legacy behaviour).
+                if (latticeCorners.Count > 0)
+                {
+                    latticeCorners[0] = startPos;
+                    latticeCorners[latticeCorners.Count - 1] = endPos;
+                }
+                corners = PathSimplifier.CompressCollinear(latticeCorners);
             }
 
-            // Simplify collinear points into clean corners
-            List<Vec3> corners = PathSimplifier.CompressCollinear(rawPoints);
             double totalLength = PathSimplifier.ComputeTotalLength(corners);
             int bends = PathSimplifier.CountBends(corners);
 
@@ -374,6 +391,51 @@ namespace SmartMepRouter.Core.Search
                 bends,
                 nodesExpanded,
                 elapsedMs);
+        }
+
+        private static RouteResult CancelledResult(int nodesExpanded, double elapsedMs)
+        {
+            var cancelReport = new FailureReport(
+                FailureReasonCode.Cancelled,
+                "The routing operation was cancelled by the user.",
+                nodesExpanded: nodesExpanded,
+                elapsedMs: elapsedMs);
+            return RouteResult.FromFailureReport(RoutingStatus.Cancelled, cancelReport, nodesExpanded: nodesExpanded, searchTimeMs: elapsedMs);
+        }
+
+        private static long PackState(GridCell cell, Direction3D dir, int run, GridCell minCell, long spanX, long spanY, int runStride)
+        {
+            long cellIndex = (cell.X - (long)minCell.X) + spanX * ((cell.Y - (long)minCell.Y) + spanY * (cell.Z - (long)minCell.Z));
+            return (cellIndex * DirCount + (int)dir) * runStride + run;
+        }
+
+        private double[] BuildMoveCostTable(double cellSize)
+        {
+            var table = new double[DirCount * DirCount];
+            for (int from = 0; from < DirCount; from++)
+            {
+                for (int to = 1; to < DirCount; to++)
+                {
+                    int idx = from * DirCount + to;
+                    byte kind = TransitionKind[idx];
+                    if (kind == TransitionInvalid) continue;
+
+                    double cost = _costModel.WeightLength * (StepRatio[to] * cellSize);
+                    bool vertical = IsVerticalDir[to] || IsVerticalDir[from];
+                    if (kind == TransitionTurn45)
+                    {
+                        cost += _costModel.WeightBend45;
+                        if (vertical) cost += _costModel.WeightVertical * 0.5;
+                    }
+                    else if (kind == TransitionTurn90)
+                    {
+                        cost += _costModel.WeightBend;
+                        if (vertical) cost += _costModel.WeightVertical;
+                    }
+                    table[idx] = cost;
+                }
+            }
+            return table;
         }
 
         private static IReadOnlyList<string> GetBlockingObstaclesNear(SparseGrid grid, GridCell fromCell, GridCell toCell)
@@ -429,69 +491,282 @@ namespace SmartMepRouter.Core.Search
             return ids.ToList();
         }
 
-        private double ComputeHeuristic(GridCell a, GridCell b, double cellSizeFeet)
-        {
-            int dx = Math.Abs(a.X - b.X);
-            int dy = Math.Abs(a.Y - b.Y);
-            int dz = Math.Abs(a.Z - b.Z);
+        // -------------------------------------------------------------------------------------
+        // Precomputed direction tables (indexed by (int)Direction3D, 0 = None)
+        // -------------------------------------------------------------------------------------
+        private const int DirCount = 19;
+        private const byte TransitionInvalid = 0;
+        private const byte TransitionStraight = 1;
+        private const byte TransitionTurn45 = 2;
+        private const byte TransitionTurn90 = 3;
 
-            if (_costModel.Allow45DegreeBends)
+        private static readonly int[] OffX = new int[DirCount];
+        private static readonly int[] OffY = new int[DirCount];
+        private static readonly int[] OffZ = new int[DirCount];
+        private static readonly int[] Flank1X = new int[DirCount];
+        private static readonly int[] Flank1Y = new int[DirCount];
+        private static readonly int[] Flank1Z = new int[DirCount];
+        private static readonly int[] Flank2X = new int[DirCount];
+        private static readonly int[] Flank2Y = new int[DirCount];
+        private static readonly int[] Flank2Z = new int[DirCount];
+        private static readonly bool[] IsDiagonalDir = new bool[DirCount];
+        private static readonly bool[] IsVerticalDir = new bool[DirCount];
+        private static readonly double[] StepRatio = new double[DirCount];
+        private static readonly byte[] TransitionKind = BuildDirectionTables();
+
+        private static byte[] BuildDirectionTables()
+        {
+            var kinds = new byte[DirCount * DirCount];
+            for (int d = 0; d < DirCount; d++)
             {
-                // Euclidean metric in cell space is guaranteed admissible when planar diagonal moves are enabled
-                double euclidCells = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                return _costModel.WeightLength * euclidCells * cellSizeFeet;
+                var dir = (Direction3D)d;
+                var (dx, dy, dz) = dir.ToOffset();
+                OffX[d] = dx; OffY[d] = dy; OffZ[d] = dz;
+                var (f1, f2) = dir.GetFlankingOffsets();
+                Flank1X[d] = f1.dx; Flank1Y[d] = f1.dy; Flank1Z[d] = f1.dz;
+                Flank2X[d] = f2.dx; Flank2Y[d] = f2.dy; Flank2Z[d] = f2.dz;
+                IsDiagonalDir[d] = dir.IsDiagonal();
+                IsVerticalDir[d] = dir.IsVertical();
+                StepRatio[d] = dir.StepDistanceRatio();
             }
 
-            return _costModel.WeightLength * (dx + dy + dz) * cellSizeFeet;
+            for (int from = 0; from < DirCount; from++)
+            {
+                for (int to = 1; to < DirCount; to++)
+                {
+                    var a = (Direction3D)from;
+                    var b = (Direction3D)to;
+                    byte kind;
+                    if (a != Direction3D.None && b.IsOpposite(a))
+                        kind = TransitionInvalid;
+                    else if (!Direction3DExtensions.IsValidHVACTransition(a, b, out double angleDeg))
+                        kind = TransitionInvalid;
+                    else if (a == Direction3D.None || a == b)
+                        kind = TransitionStraight;
+                    else if (Math.Abs(angleDeg - 45.0) < 1.0)
+                        kind = TransitionTurn45;
+                    else
+                        kind = TransitionTurn90;
+                    kinds[from * DirCount + to] = kind;
+                }
+            }
+            return kinds;
         }
 
-        private readonly struct SearchNode
+        /// <summary>
+        /// Admissible and consistent heuristic over (cell, direction) states.
+        /// Distance part: exact obstacle-free lattice distance (Manhattan for 6-connectivity; for
+        /// 18-connectivity with planar diagonals: s - (2 - sqrt2) * min(floor(s/2), s - maxAxis)),
+        /// which is tighter than Euclidean and still a true shortest-path metric, hence consistent.
+        /// Bend part: a lower bound on the number of remaining elbows times the cheapest elbow.
+        /// </summary>
+        private readonly struct Heuristic
         {
-            public RouteState State { get; }
-            public double G { get; }
-            public double F { get; }
-            public long Sequence { get; }
-            public int NodeIndex { get; }
+            private readonly GridCell _goal;
+            private readonly Direction3D _arrival;
+            private readonly bool _allow45;
+            private readonly double _lengthFactor;
+            private readonly double _minTurnCost;
 
-            public SearchNode(RouteState state, double g, double f, long sequence, int nodeIndex)
+            public Heuristic(CostModel model, GridCell goal, Direction3D arrival, double cellSize)
             {
-                State = state;
-                G = g;
-                F = f;
-                Sequence = sequence;
-                NodeIndex = nodeIndex;
+                _goal = goal;
+                _arrival = arrival;
+                _allow45 = model.Allow45DegreeBends;
+                _lengthFactor = Math.Max(0.0, model.WeightLength) * cellSize;
+                double verticalFloor = Math.Min(0.0, model.WeightVertical);
+                double turn90 = model.WeightBend + verticalFloor;
+                double turn45 = model.WeightBend45 + 0.5 * verticalFloor;
+                _minTurnCost = Math.Max(0.0, _allow45 ? Math.Min(turn90, turn45) : turn90);
+            }
+
+            public double Evaluate(GridCell cell, Direction3D dir)
+            {
+                int gx = _goal.X - cell.X;
+                int gy = _goal.Y - cell.Y;
+                int gz = _goal.Z - cell.Z;
+                int ax = Math.Abs(gx), ay = Math.Abs(gy), az = Math.Abs(gz);
+                int sum = ax + ay + az;
+
+                double dist;
+                if (_allow45)
+                {
+                    int maxAxis = Math.Max(ax, Math.Max(ay, az));
+                    int pairs = Math.Min(sum / 2, sum - maxAxis);
+                    dist = sum - (2.0 - Direction3DExtensions.Sqrt2) * pairs;
+                }
+                else
+                {
+                    dist = sum;
+                }
+
+                double h = _lengthFactor * dist;
+                if (_minTurnCost > 0.0)
+                {
+                    h += _minTurnCost * MinRemainingTurns(gx, gy, gz, dir);
+                }
+                return h;
+            }
+
+            private int MinRemainingTurns(int gx, int gy, int gz, Direction3D dir)
+            {
+                if (_allow45)
+                {
+                    // Diagonals can cover two axes per leg, so only the weak bound is valid: one more
+                    // elbow is needed if the goal is not straight ahead or the arrival direction differs.
+                    if (dir == Direction3D.None) return 0;
+                    if (_arrival != Direction3D.None && _arrival != dir) return 1;
+                    return IsStraightAhead(gx, gy, gz, (int)dir) ? 0 : 1;
+                }
+
+                // 6-connectivity: every leg moves along one signed axis. The remaining direction
+                // sequence must contain the current direction, the required arrival direction and one
+                // signed direction per axis with a non-zero offset, so it has at least |D| legs and
+                // |D| - 1 elbows. If D is just an opposite pair, an extra intermediate leg is needed.
+                int mask = 0;
+                if (dir != Direction3D.None) mask |= 1 << (int)dir;
+                if (_arrival != Direction3D.None) mask |= 1 << (int)_arrival;
+                if (gx > 0) mask |= 1 << (int)Direction3D.PositiveX; else if (gx < 0) mask |= 1 << (int)Direction3D.NegativeX;
+                if (gy > 0) mask |= 1 << (int)Direction3D.PositiveY; else if (gy < 0) mask |= 1 << (int)Direction3D.NegativeY;
+                if (gz > 0) mask |= 1 << (int)Direction3D.PositiveZ; else if (gz < 0) mask |= 1 << (int)Direction3D.NegativeZ;
+
+                int count = PopCount(mask);
+                if (count == 2 && IsOppositePairMask(mask)) return 2;
+                return count > 0 ? count - 1 : 0;
+            }
+
+            private static bool IsStraightAhead(int gx, int gy, int gz, int d)
+            {
+                int ox = OffX[d], oy = OffY[d], oz = OffZ[d];
+                int k = -1;
+                if (!AxisMultiple(gx, ox, ref k)) return false;
+                if (!AxisMultiple(gy, oy, ref k)) return false;
+                if (!AxisMultiple(gz, oz, ref k)) return false;
+                return true;
+            }
+
+            private static bool AxisMultiple(int delta, int offset, ref int k)
+            {
+                if (offset == 0) return delta == 0;
+                int m = delta * offset; // offset is +-1
+                if (m < 0) return false;
+                if (k < 0) { k = m; return true; }
+                return k == m;
+            }
+
+            private static bool IsOppositePairMask(int mask)
+            {
+                const int px = 1 << (int)Direction3D.PositiveX, nx = 1 << (int)Direction3D.NegativeX;
+                const int py = 1 << (int)Direction3D.PositiveY, ny = 1 << (int)Direction3D.NegativeY;
+                const int pz = 1 << (int)Direction3D.PositiveZ, nz = 1 << (int)Direction3D.NegativeZ;
+                return mask == (px | nx) || mask == (py | ny) || mask == (pz | nz);
+            }
+
+            private static int PopCount(int v)
+            {
+                int c = 0;
+                while (v != 0) { v &= v - 1; c++; }
+                return c;
             }
         }
 
-        private sealed class SearchNodeComparer : IComparer<SearchNode>
+        private struct NodeRecord
         {
-            public int Compare(SearchNode x, SearchNode y)
-            {
-                int fCompare = x.F.CompareTo(y.F);
-                if (fCompare != 0)
-                    return fCompare;
-
-                // Tie-breaker 1: Prefer higher G (closer to goal)
-                int gCompare = y.G.CompareTo(x.G);
-                if (gCompare != 0)
-                    return gCompare;
-
-                // Tie-breaker 2: Deterministic FIFO sequence order
-                return x.Sequence.CompareTo(y.Sequence);
-            }
+            public GridCell Cell;
+            public Direction3D Direction;
+            public int RunLength;
+            public int ParentIndex;
+            public double G;
         }
 
-        private readonly struct NodeRecord
+        /// <summary>Growable array of search nodes addressed by index (no per-node allocation).</summary>
+        private sealed class NodeStore
         {
-            public RouteState State { get; }
-            public int ParentIndex { get; }
-            public double G { get; }
+            private NodeRecord[] _items;
+            private int _count;
 
-            public NodeRecord(RouteState state, int parentIndex, double g)
+            public NodeStore(int capacity) { _items = new NodeRecord[Math.Max(16, capacity)]; }
+
+            public int Add(GridCell cell, Direction3D dir, int run, int parent, double g)
             {
-                State = state;
-                ParentIndex = parentIndex;
-                G = g;
+                if (_count == _items.Length) Array.Resize(ref _items, _items.Length * 2);
+                ref NodeRecord r = ref _items[_count];
+                r.Cell = cell;
+                r.Direction = dir;
+                r.RunLength = run;
+                r.ParentIndex = parent;
+                r.G = g;
+                return _count++;
+            }
+
+            public ref NodeRecord Get(int index) => ref _items[index];
+        }
+
+        /// <summary>
+        /// Binary min-heap specialised for A*: ordered by F, then higher G (deeper node, closer to the
+        /// goal), then insertion order (node index) for deterministic FIFO tie-breaking.
+        /// </summary>
+        private sealed class OpenList
+        {
+            private struct Entry
+            {
+                public double F;
+                public double G;
+                public int Index;
+            }
+
+            private Entry[] _items;
+
+            public int Count { get; private set; }
+
+            public OpenList(int capacity) { _items = new Entry[Math.Max(16, capacity)]; }
+
+            private static bool Less(in Entry a, in Entry b)
+            {
+                if (a.F < b.F) return true;
+                if (a.F > b.F) return false;
+                if (a.G > b.G) return true;
+                if (a.G < b.G) return false;
+                return a.Index < b.Index;
+            }
+
+            public void Push(double f, double g, int index)
+            {
+                if (Count == _items.Length) Array.Resize(ref _items, _items.Length * 2);
+                var item = new Entry { F = f, G = g, Index = index };
+                int i = Count++;
+                while (i > 0)
+                {
+                    int parent = (i - 1) >> 1;
+                    if (!Less(item, _items[parent])) break;
+                    _items[i] = _items[parent];
+                    i = parent;
+                }
+                _items[i] = item;
+            }
+
+            public void Pop(out double g, out int index)
+            {
+                Entry root = _items[0];
+                g = root.G;
+                index = root.Index;
+
+                int last = --Count;
+                if (last == 0) return;
+
+                Entry item = _items[last];
+                int i = 0;
+                int half = last >> 1;
+                while (i < half)
+                {
+                    int child = (i << 1) + 1;
+                    int right = child + 1;
+                    if (right < last && Less(_items[right], _items[child])) child = right;
+                    if (!Less(_items[child], item)) break;
+                    _items[i] = _items[child];
+                    i = child;
+                }
+                _items[i] = item;
             }
         }
     }

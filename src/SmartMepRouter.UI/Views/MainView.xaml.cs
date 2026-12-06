@@ -11,18 +11,23 @@ namespace SmartMepRouter.UI.Views
     /// </summary>
     public partial class MainView : Window
     {
-        private readonly SettingsStore _settingsStore = new SettingsStore();
+        private readonly SettingsStore _settingsStore;
 
         public MainViewModel ViewModel { get; }
 
         public event EventHandler? PickStartRequested;
         public event EventHandler? PickEndRequested;
+        /// <summary>Raised by "pick a free end point": the run ends at a picked point instead of a connector.</summary>
+        public event EventHandler? PickEndPointRequested;
         /// <summary>Raised by the Preview button; while the view model is busy it means "cancel".</summary>
         public event EventHandler? PreviewRequested;
         public event EventHandler? GenerateRequested;
 
-        public MainView(MainViewModel? viewModel = null)
+        /// <param name="viewModel">Optional view model (tests).</param>
+        /// <param name="settingsStore">Optional store; tests pass a temp-file store so they never touch the user's settings.</param>
+        public MainView(MainViewModel? viewModel = null, SettingsStore? settingsStore = null)
         {
+            _settingsStore = settingsStore ?? new SettingsStore();
             InitializeComponent();
             ViewModel = viewModel ?? new MainViewModel();
             ViewModel.ApplySettings(_settingsStore.Load());
@@ -70,6 +75,11 @@ namespace SmartMepRouter.UI.Views
         private void PickEnd_Click(object sender, RoutedEventArgs e)
         {
             PickEndRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void PickEndPoint_Click(object sender, RoutedEventArgs e)
+        {
+            PickEndPointRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void PreviewPath_Click(object sender, RoutedEventArgs e)
