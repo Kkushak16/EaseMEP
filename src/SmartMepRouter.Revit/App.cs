@@ -61,7 +61,7 @@ namespace SmartMepRouter.Revit
 
                 RibbonPanel help = GetOrCreatePanel(application, "Help");
                 Add(help, asm, "EaseMEP_About", "About", Ns + "AboutCommand", "?", Color.FromRgb(0x33, 0x41, 0x55),
-                    "Version, quick-start guide and where settings are stored.", null);
+                    "Version, quick-start guide and where settings are stored.", "Developed by Kushak.");
 
                 return Result.Succeeded;
             }

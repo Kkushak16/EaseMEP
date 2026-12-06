@@ -17,6 +17,8 @@ namespace SmartMepRouter.Revit.Services
         public double MaxRodMm { get; set; } = 3000;
         /// <summary>Optional override; 0 = use the standard spacing table.</summary>
         public double SpacingOverrideMm { get; set; }
+        /// <summary>Also hang from structure in loaded linked models.</summary>
+        public bool IncludeLinks { get; set; } = true;
     }
 
     public sealed class HangerReport
@@ -36,7 +38,7 @@ namespace SmartMepRouter.Revit.Services
     /// <summary>
     /// Auto Hangers: places supports along horizontal ducts, pipes, cable trays and conduits at standard
     /// maximum spacing, with a hanger close to each end. The threaded rod runs up to the nearest floor, beam
-    /// or roof found by a ray cast (host and linked models). Hangers are Generic Model DirectShapes named
+    /// or roof directly above (exact solid intersection, host and linked models). Hangers are Generic Model DirectShapes named
     /// "EaseMEP Hanger" (Mark HGR-###, rod length and spacing rule in Comments). Runs that already carry
     /// EaseMEP hangers are skipped. Must run on the Revit API thread. Shows no UI.
     /// </summary>
@@ -51,18 +53,10 @@ namespace SmartMepRouter.Revit.Services
         public static HangerReport Place(Document doc, IList<MEPCurve> runs, HangerOptions options)
         {
             var report = new HangerReport();
-            View3D? view = Find3DView(doc);
-            ReferenceIntersector? ray = view == null ? null : new ReferenceIntersector(
-                new ElementMulticategoryFilter(new[]
-                {
-                    BuiltInCategory.OST_Floors, BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_Roofs,
-                    BuiltInCategory.OST_StructuralFoundation
-                }),
-                FindReferenceTarget.Face, view)
-            { FindReferencesInRevitLinks = true };
-            if (ray == null) report.Warnings.Add("No usable 3D view (non-template, no section box): rods go to the level above instead of the structure.");
+            StructureIndex structure = StructureIndex.Build(doc, options.IncludeLinks);
+            if (structure.Count == 0) report.Warnings.Add("No floors, beams or roofs found (host or links) to hang from.");
 
-            List<XYZ> existing = ExistingHangerPoints(doc);
+            var existing = new PointBuckets(ExistingHangerPoints(doc));
             double maxRod = CoreUnits.MmToFeet(options.MaxRodMm);
 
             var failures = new Creation.RoutingFailuresPreprocessor();
@@ -91,7 +85,7 @@ namespace SmartMepRouter.Revit.Services
                     if (points.Count == 0) continue;
 
                     // A run that already has EaseMEP hangers on its axis is skipped as a whole (re-run safe).
-                    if (points.Any(p => existing.Any(e => Near(e, p, line, sec))))
+                    if (points.Any(p => existing.Near(p).Any(e => Near(e, p, line, sec))))
                     {
                         report.AlreadySupported++;
                         continue;
@@ -101,7 +95,7 @@ namespace SmartMepRouter.Revit.Services
                     foreach (XYZ p in points)
                     {
                         XYZ top = p + XYZ.BasisZ * sec.HalfHeight;
-                        if (!TryFindStructure(doc, ray, top, maxRod, out double rod, out string what))
+                        if (!structure.FindAbove(top, maxRod, out double rod, out string what) || rod < CoreUnits.MmToFeet(20))
                         {
                             report.NoStructure++;
                             continue;
@@ -118,7 +112,7 @@ namespace SmartMepRouter.Revit.Services
                             report.RodLengthsFeet.Add(rod);
                             report.Placed++;
                             placedOnRun++;
-                            existing.Add(p);
+                            existing.Add(p - XYZ.BasisZ * (sec.HalfHeight + BarSection));
                             if (report.Lines.Count < 200) report.Lines.Add($"HGR-{number:000}: {desc}");
                         }
                         catch (Exception ex)
@@ -186,49 +180,6 @@ namespace SmartMepRouter.Revit.Services
             XYZ a = line.GetEndPoint(0), d = line.Direction;
             for (int i = 0; i <= intervals; i++) result.Add(a + d * (e + span * i / intervals));
             return result;
-        }
-
-        // ── Structure above ───────────────────────────────────────────────────────────────────
-
-        private static bool TryFindStructure(Document doc, ReferenceIntersector? ray, XYZ top, double maxRod, out double rod, out string what)
-        {
-            rod = 0; what = string.Empty;
-            if (ray != null)
-            {
-                ReferenceWithContext? hit = ray.FindNearest(top, XYZ.BasisZ);
-                if (hit == null || hit.Proximity > maxRod || hit.Proximity < CoreUnits.MmToFeet(20)) return false;
-                rod = hit.Proximity;
-                what = Describe(doc, hit.GetReference());
-                return true;
-            }
-
-            // Fallback: the next level above.
-            Level? above = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
-                .Where(l => l.ProjectElevation > top.Z + CoreUnits.MmToFeet(20))
-                .OrderBy(l => l.ProjectElevation).FirstOrDefault();
-            if (above == null || above.ProjectElevation - top.Z > maxRod) return false;
-            rod = above.ProjectElevation - top.Z;
-            what = "level " + above.Name;
-            return true;
-        }
-
-        private static string Describe(Document doc, Reference r)
-        {
-            Element? e = doc.GetElement(r.ElementId);
-            if (e is RevitLinkInstance link && r.LinkedElementId != ElementId.InvalidElementId)
-            {
-                Element? le = link.GetLinkDocument()?.GetElement(r.LinkedElementId);
-                return $"linked {le?.Category?.Name} {r.LinkedElementId}";
-            }
-            return $"{e?.Category?.Name} {e?.Id}";
-        }
-
-        private static View3D? Find3DView(Document doc)
-        {
-            var views = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>()
-                .Where(v => !v.IsTemplate && !v.IsSectionBoxActive)
-                .ToList();
-            return views.FirstOrDefault(v => v.Name == "{3D}") ?? views.FirstOrDefault();
         }
 
         // ── Geometry ──────────────────────────────────────────────────────────────────────────
@@ -321,6 +272,28 @@ namespace SmartMepRouter.Revit.Services
             double below = p.Z - hanger.Z;
             return along < CoreUnits.MmToFeet(600) && horizontal < CoreUnits.MmToFeet(50) &&
                    below > 0 && below < sec.HalfHeight + BarSection + CoreUnits.MmToFeet(20);
+        }
+
+        /// <summary>Existing hanger points bucketed on a 2 ft plan grid.</summary>
+        private sealed class PointBuckets
+        {
+            private readonly Dictionary<(int, int), List<XYZ>> _b = new Dictionary<(int, int), List<XYZ>>();
+            public int Count { get; private set; }
+            public PointBuckets(IEnumerable<XYZ> pts) { foreach (XYZ p in pts) Add(p); }
+            public void Add(XYZ p)
+            {
+                var k = ((int)Math.Floor(p.X / 2), (int)Math.Floor(p.Y / 2));
+                if (!_b.TryGetValue(k, out List<XYZ>? l)) _b[k] = l = new List<XYZ>();
+                l.Add(p);
+                Count++;
+            }
+            public IEnumerable<XYZ> Near(XYZ p)
+            {
+                int x = (int)Math.Floor(p.X / 2), y = (int)Math.Floor(p.Y / 2);
+                for (int i = x - 1; i <= x + 1; i++)
+                    for (int j = y - 1; j <= y + 1; j++)
+                        if (_b.TryGetValue((i, j), out List<XYZ>? l)) foreach (XYZ q in l) yield return q;
+            }
         }
 
         private static double Param(Element e, BuiltInParameter bip)

@@ -30,7 +30,7 @@ namespace SmartMepRouter.Revit.Commands
                     "Open Ends — selects every MEP element with an unconnected end.\n" +
                     "Keep-Out Zone — drag a rectangle in plan to reserve a no-go volume.\n\n" +
                     "Every route is re-checked for collisions before creation, and failures roll the model back unchanged.",
-                FooterText = "Settings and logs: " + settings
+                FooterText = "Developed by Kushak  ·  Settings and logs: " + settings
             };
             dlg.Show();
             return Result.Succeeded;

@@ -69,6 +69,7 @@
       <RowDefinition Height="Auto" /> <!-- 3. Preferences -->
       <RowDefinition Height="*" />    <!-- Status Log -->
       <RowDefinition Height="Auto" /> <!-- Footer -->
+      <RowDefinition Height="Auto" /> <!-- Credit -->
     </Grid.RowDefinitions>
 
     <!-- SECTION 1: CONNECTORS -->
@@ -264,5 +265,9 @@
       <Button Grid.Column="0" Content="{Binding PreviewButtonText}" Style="{StaticResource EngineeringButton}" Height="36" Margin="0,6,0,0" IsEnabled="{Binding CanPreview}" Click="PreviewPath_Click" IsDefault="False" AutomationProperties.Name="Preview path or cancel" />
       <Button Grid.Column="2" Content="{Binding GenerateButtonText}" Style="{StaticResource PrimaryButton}" Height="36" Margin="0,6,0,0" IsEnabled="{Binding CanGenerate}" Click="GenerateDucts_Click" AutomationProperties.Name="Generate MEP elements" />
     </Grid>
+
+    <!-- CREDIT -->
+    <TextBlock Grid.Row="5" Text="Developed by Kushak" FontSize="9" HorizontalAlignment="Right" Margin="0,6,0,0"
+               Foreground="{DynamicResource Brush.Text.Tertiary}" AutomationProperties.Name="Developed by Kushak" />
   </Grid>
 </Window>
