@@ -15,6 +15,19 @@
 
 ---
 
+## 🎬 Product Demo
+
+<p align="center">
+  <a href="prod%20demo/EaseMEP_Demo_v2.mp4">
+    <img src="https://img.shields.io/badge/▶%20Watch%20Demo%20Video-EaseMEP__Demo__v2.mp4-red?style=for-the-badge&logo=youtube" alt="Watch EaseMEP Demo Video" />
+  </a>
+</p>
+
+- **Video file:** [prod demo/EaseMEP_Demo_v2.mp4](prod%20demo/EaseMEP_Demo_v2.mp4)
+- **Direct stream / download:** https://github.com/Kkushak16/EaseMEP/raw/main/prod%20demo/EaseMEP_Demo_v2.mp4
+
+---
+
 ## 🚀 Overview
 
 **EaseMEP (Smart MEP Router)** is a high-performance compiled C# add-in for **Autodesk Revit** that automatically computes and generates collision-free, fabrication-aware duct routes through complex structural and MEP spatial environments.
