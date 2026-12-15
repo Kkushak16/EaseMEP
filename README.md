@@ -18,13 +18,14 @@
 ## 🎬 Product Demo
 
 <p align="center">
-  <a href="prod%20demo/EaseMEP_Demo_v2.mp4">
-    <img src="https://img.shields.io/badge/▶%20Watch%20Demo%20Video-EaseMEP__Demo__v2.mp4-red?style=for-the-badge&logo=youtube" alt="Watch EaseMEP Demo Video" />
-  </a>
+  <img src="docs/images/easemep_demo.webp" alt="EaseMEP Product Demo" width="92%" />
 </p>
 
-- **Video file:** [prod demo/EaseMEP_Demo_v2.mp4](prod%20demo/EaseMEP_Demo_v2.mp4)
-- **Direct stream / download:** https://github.com/Kkushak16/EaseMEP/raw/main/prod%20demo/EaseMEP_Demo_v2.mp4
+<p align="center">
+  <a href="prod%20demo/EaseMEP_Demo_v2.mp4">
+    <img src="https://img.shields.io/badge/▶%20Full%201080p%20MP4-EaseMEP__Demo__v2.mp4-red?style=for-the-badge&logo=youtube" alt="Watch Full 1080p EaseMEP Demo Video" />
+  </a>
+</p>
 
 ---
 
