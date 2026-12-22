@@ -103,6 +103,9 @@ namespace SmartMepRouter.Core.Tests
                 Assert.True(s.IncludeLinks);
                 Assert.True(s.SelectAfterGenerate);
                 Assert.Equal(25.0, s.InsulationMm);
+                Assert.False(s.SoftKeepOutZones);
+                Assert.Equal(5.0, s.ZonePenalty);
+                Assert.Equal(0.0, s.DesignFlowLps);
             }
             finally
             {
@@ -117,6 +120,9 @@ namespace SmartMepRouter.Core.Tests
             vm.SelectedAllowedBends = MainViewModel.Bends45And90;
             vm.InsulationMm = 40;
             vm.IncludeExistingMep = false;
+            vm.SoftKeepOutZones = true;
+            vm.ZonePenalty = 12;
+            vm.DesignFlowLps = 450;
 
             var copy = new MainViewModel();
             copy.ApplySettings(vm.ToSettings());
@@ -124,6 +130,14 @@ namespace SmartMepRouter.Core.Tests
             Assert.True(copy.Allow45DegreeBends);
             Assert.Equal(40, copy.InsulationMm);
             Assert.False(copy.IncludeExistingMep);
+            Assert.True(copy.SoftKeepOutZones);
+            Assert.Equal(12, copy.ZonePenalty);
+            Assert.Equal(450, copy.DesignFlowLps);
+
+            vm.ZonePenalty = -3;      // invalid input falls back to the default
+            Assert.Equal(5.0, vm.ZonePenalty);
+            vm.DesignFlowLps = double.NaN;
+            Assert.Equal(0.0, vm.DesignFlowLps);
         }
 
         private static System.Collections.Generic.IEnumerable<T> FindAll<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject

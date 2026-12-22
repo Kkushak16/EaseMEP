@@ -25,6 +25,12 @@ namespace SmartMepRouter.UI.Settings
         /// <summary>Generic models (incl. EaseMEP keep-out zones) are obstacles.</summary>
         [DataMember] public bool IncludeKeepOutZones { get; set; } = true;
         [DataMember] public bool IncludeLinks { get; set; } = true;
+        /// <summary>Keep-out zones only steer the route (extra cost inside) instead of blocking it.</summary>
+        [DataMember] public bool SoftKeepOutZones { get; set; }
+        /// <summary>Extra cost per foot inside a soft zone, as a multiple of the length cost.</summary>
+        [DataMember] public double ZonePenalty { get; set; } = 5.0;
+        /// <summary>Design flow for the pressure-drop estimate in L/s; 0 = read it from the start connector.</summary>
+        [DataMember] public double DesignFlowLps { get; set; }
         /// <summary>Select the created elements after Generate.</summary>
         [DataMember] public bool SelectAfterGenerate { get; set; } = true;
 
@@ -49,6 +55,7 @@ namespace SmartMepRouter.UI.Settings
             IncludeKeepOutZones = true;
             IncludeLinks = true;
             SelectAfterGenerate = true;
+            ZonePenalty = 5.0;
         }
     }
 }

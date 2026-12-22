@@ -70,11 +70,13 @@ Given a start connector (e.g. an AHU discharge) and an end connector (e.g. an ai
 - 🧭 **Soft-Cost Zones (Avoid Without Blocking)**
   - `CostZone` adds an extra cost per foot inside a region (above an electrical room, a congested riser, a band kept for another trade) instead of a hard block.
   - Penalties are never negative, so the A\* heuristic stays admissible and routes stay optimal. Overlapping zones add up.
+  - In the dialog: tick **Soft Zones (avoid, not block)** and set **Zone Avoidance Cost**. Zones drawn with the Keep-Out Zone tool then steer the route instead of blocking it.
 
 - 💨 **Duct & Pipe Sizing + Pressure Drop (`SmartMepRouter.Core.Sizing`)**
   - Darcy-Weisbach friction with the Swamee-Jain friction factor, Huebscher equivalent diameter for rectangular ducts.
   - Equal-friction sizing (`SizeRound`, `SizeRectangularForWidth` to fit a fixed depth under a beam).
   - `RunPressureDrop` scores a routed path: straight friction + elbow losses with the ASHRAE angle factor (a 45° turn costs 60 % of a 90°).
+  - In the dialog: every solved duct or pipe route logs `Est. pressure drop: … Pa` in the status log. Flow comes from the start connector, or from **Design Flow (L/s)** when set.
 
 - 📊 **Built-In Scientific Benchmark Suite**
   - Headless 50-scene synthetic benchmark testing maze-like obstacles, tight structural gaps, and rotated OBBs.
@@ -284,7 +286,8 @@ Open the **EaseMEP** tab. It has three panels:
 - [x] **Phase 9 — Paper & Evaluation Gate** (Real Revit BIM scenarios, ablations, Paper Gate GO)
 - [x] **Phase 10 — Packaging & Demo** (1-click installer, demo video script, pitch notes)
 - [x] **Phase 13 — Soft-Cost Zones, Hydraulic Sizing & CI** (`CostZone`, `Hydraulics`, GitHub Actions running the Core tests)
-- [ ] **Next** — show pressure drop and zone picking in the Revit dialog; rip-up-and-reroute for batch runs; Revit 2027 code signing
+- [x] **Phase 14 — Dialog wiring** (soft zones, zone cost, design flow, pressure-drop readout)
+- [ ] **Next** — rip-up-and-reroute for batch runs; Revit 2027 code signing
 
 ---
 

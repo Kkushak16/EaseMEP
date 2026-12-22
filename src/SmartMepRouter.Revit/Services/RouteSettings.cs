@@ -22,6 +22,10 @@ namespace SmartMepRouter.Revit.Services
         public bool IncludeExistingMep { get; set; } = true;
         public bool IncludeKeepOutZones { get; set; } = true;
         public bool IncludeLinks { get; set; } = true;
+        public bool SoftKeepOutZones { get; set; }
+        public double ZonePenalty { get; set; } = 5.0;
+        /// <summary>Design flow in L/s; 0 = use the start connector's flow.</summary>
+        public double DesignFlowLps { get; set; }
 
         public static RouteSettings From(UserSettings s) => new RouteSettings
         {
@@ -38,7 +42,10 @@ namespace SmartMepRouter.Revit.Services
             IncludeCeilings = s.IncludeCeilings,
             IncludeExistingMep = s.IncludeExistingMep,
             IncludeKeepOutZones = s.IncludeKeepOutZones,
-            IncludeLinks = s.IncludeLinks
+            IncludeLinks = s.IncludeLinks,
+            SoftKeepOutZones = s.SoftKeepOutZones,
+            ZonePenalty = s.ZonePenalty > 0 ? System.Math.Min(s.ZonePenalty, 100.0) : 5.0,
+            DesignFlowLps = s.DesignFlowLps > 0 ? s.DesignFlowLps : 0.0
         };
 
         public static RouteSettings From(MainViewModel vm) => From(vm.ToSettings());

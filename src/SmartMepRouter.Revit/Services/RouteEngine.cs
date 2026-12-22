@@ -6,7 +6,9 @@ using SmartMepRouter.Core.Connectors;
 using SmartMepRouter.Core.Geometry;
 using SmartMepRouter.Core.Post;
 using SmartMepRouter.Core.Search;
+using SmartMepRouter.Core.Sizing;
 using SmartMepRouter.Core.Spatial;
+using SmartMepRouter.Revit.Commands;
 using SmartMepRouter.Revit.Controller;
 using SmartMepRouter.Revit.Creation;
 using SmartMepRouter.Revit.Extraction;
@@ -47,6 +49,9 @@ namespace SmartMepRouter.Revit.Services
         public double WidthFeet { get; }
         public double HeightFeet { get; }
         public double DiameterFeet { get; }
+
+        /// <summary>Soft keep-out zones: they add cost to the search instead of blocking it.</summary>
+        public List<CostZone> CostZones { get; } = new List<CostZone>();
     }
 
     /// <summary>Outcome of a search: a verified path, or messages explaining why there is none.</summary>
@@ -135,8 +140,24 @@ namespace SmartMepRouter.Revit.Services
             options.ExcludedElementIds.Add(start.OwnerId);
             if (!end.IsFreePoint) options.ExcludedElementIds.Add(end.OwnerId);
 
+            // Soft zones: take EaseMEP keep-out shapes out of the obstacle set and hand them to the cost model.
+            var zones = new List<CostZone>();
+            if (settings.IncludeKeepOutZones && settings.SoftKeepOutZones)
+            {
+                foreach (DirectShape ds in new FilteredElementCollector(doc).OfClass(typeof(DirectShape)))
+                {
+                    if (ds.Name != KeepOutZoneCommand.ZoneName) continue;
+                    BoundingBoxXYZ? bb = ds.get_BoundingBox(null);
+                    if (bb == null) continue;
+                    options.ExcludedElementIds.Add(ds.Id);
+                    zones.Add(new CostZone(new Aabb(bb.Min.ToVec3(), bb.Max.ToVec3()), settings.ZonePenalty, "host_" + ds.Id));
+                }
+            }
+
             ExtractionResult extraction = ObstacleExtractor.Extract(doc, s.Position.ToXyz(), end.Info.Position.ToXyz(), options);
-            return new PreparedRoute(start, end, settings, extraction, options, shape, width, height, diameter);
+            var prepared = new PreparedRoute(start, end, settings, extraction, options, shape, width, height, diameter);
+            prepared.CostZones.AddRange(zones);
+            return prepared;
         }
 
         /// <summary>Revit-free search, alignment and verification. Safe on a worker thread.</summary>
@@ -146,6 +167,7 @@ namespace SmartMepRouter.Revit.Services
             CostModel cost = p.Settings.PreferShortest ? CostModel.ShortestLength : CostModel.FewerBends;
             cost.Allow45DegreeBends = p.Settings.Allow45DegreeBends;
             cost.ApplyCellSize(CellSizeFeet);
+            cost.CostZones.AddRange(p.CostZones);
 
             Direction3D startDir = Direction3DExtensions.FromVector(p.Start.Info.Direction);
             // A free point has no approach direction (zero vector); a virtual tap point on a main carries one.
@@ -220,7 +242,42 @@ namespace SmartMepRouter.Revit.Services
             outcome.Messages.Add($"Route solved in {result.SearchTimeMs:F0} ms: {aligned.Count - 1} segments, {PathSimplifier.CountBends(aligned)} elbows, " +
                                  $"{CoreUnits.FeetToMm(PathSimplifier.ComputeTotalLength(aligned)) / 1000.0:F2} m, 0 collisions" +
                                  (p.Settings.Discipline == MepDiscipline.Pipe && p.Settings.PipeSlopePercent > 0 ? $", sloped {p.Settings.PipeSlopePercent:0.##}%" : string.Empty));
+            if (p.CostZones.Count > 0)
+                outcome.Messages.Add($"Soft keep-out zones: {p.CostZones.Count} (avoidance cost {p.Settings.ZonePenalty:0.#}x).");
+            string? pressure = PressureDropSummary(p, aligned);
+            if (pressure != null) outcome.Messages.Add(pressure);
             return outcome;
+        }
+
+        /// <summary>
+        /// Pressure-drop estimate of the solved path, or null for cable trays or when no flow is known.
+        /// Ducts: standard air in galvanised steel. Pipes: water at 20 C in commercial steel.
+        /// </summary>
+        public static string? PressureDropSummary(PreparedRoute p, IReadOnlyList<Vec3> path)
+        {
+            if (p.Settings.Discipline == MepDiscipline.CableTray) return null;
+
+            const double CubicMetresPerCubicFoot = 0.028316846592;
+            double flowM3s = p.Settings.DesignFlowLps > 0
+                ? p.Settings.DesignFlowLps / 1000.0
+                : p.Start.Info.FlowCfs * CubicMetresPerCubicFoot;
+            if (flowM3s <= 0)
+                return "Pressure drop: no design flow on the start connector. Enter a Design Flow to get an estimate.";
+
+            bool pipe = p.Settings.Discipline == MepDiscipline.Pipe;
+            double feetToM = CoreUnits.MmPerFoot / 1000.0;
+            double dh = p.Shape == ConnectorShape.Rectangular
+                ? Hydraulics.EquivalentDiameter(p.WidthFeet, p.HeightFeet) * feetToM
+                : p.DiameterFeet * feetToM;
+            if (dh <= 0) return null;
+
+            PressureDropResult r = Hydraulics.RunPressureDrop(
+                path, flowM3s, dh,
+                pipe ? Fluid.Water20C : Fluid.Air20C,
+                pipe ? Roughness.CommercialSteelPipe : Roughness.GalvanizedSteelDuct);
+
+            return $"Est. pressure drop: {r.TotalPa:F0} Pa (friction {r.FrictionPa:F0} + {r.ElbowCount} elbows {r.FittingPa:F0}), " +
+                   $"{flowM3s * 1000.0:F0} L/s, {r.VelocityMs:F1} m/s, {r.FrictionPa / Math.Max(r.StraightLengthM, 1e-9):F2} Pa/m.";
         }
 
         /// <summary>Creates the native elements. Must run on the Revit API thread.</summary>

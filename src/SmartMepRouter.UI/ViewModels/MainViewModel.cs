@@ -30,6 +30,9 @@ namespace SmartMepRouter.UI.ViewModels
         private bool _includeExistingMep = true;
         private bool _includeKeepOutZones = true;
         private bool _includeLinks = true;
+        private bool _softKeepOutZones;
+        private double _zonePenalty = 5.0;
+        private double _designFlowLps;
         private bool _selectAfterGenerate = true;
         private double _insulationMm = 25.0;
         private double _clearanceMarginMm = 100.0;
@@ -126,6 +129,35 @@ namespace SmartMepRouter.UI.ViewModels
         {
             get => _includeKeepOutZones;
             set { if (SetField(ref _includeKeepOutZones, value)) InvalidatePreview(); }
+        }
+
+        /// <summary>Keep-out zones add cost instead of blocking: the route avoids them when it can.</summary>
+        public bool SoftKeepOutZones
+        {
+            get => _softKeepOutZones;
+            set { if (SetField(ref _softKeepOutZones, value)) InvalidatePreview(); }
+        }
+
+        /// <summary>Extra cost per foot inside a soft zone (multiple of the length cost). Clamped to 0.1–100.</summary>
+        public double ZonePenalty
+        {
+            get => _zonePenalty;
+            set
+            {
+                double v = double.IsNaN(value) || double.IsInfinity(value) || value <= 0 ? 5.0 : System.Math.Max(0.1, System.Math.Min(value, 100.0));
+                if (SetField(ref _zonePenalty, v)) InvalidatePreview();
+            }
+        }
+
+        /// <summary>Design flow for the pressure-drop estimate in L/s; 0 = read it from the start connector.</summary>
+        public double DesignFlowLps
+        {
+            get => _designFlowLps;
+            set
+            {
+                double v = double.IsNaN(value) || double.IsInfinity(value) || value < 0 ? 0.0 : value;
+                if (SetField(ref _designFlowLps, v)) InvalidatePreview();
+            }
         }
 
         /// <summary>Elements of loaded linked models block the route.</summary>
@@ -375,6 +407,9 @@ namespace SmartMepRouter.UI.ViewModels
             IncludeExistingMep = s.IncludeExistingMep;
             IncludeKeepOutZones = s.IncludeKeepOutZones;
             IncludeLinks = s.IncludeLinks;
+            SoftKeepOutZones = s.SoftKeepOutZones;
+            ZonePenalty = s.ZonePenalty;
+            DesignFlowLps = s.DesignFlowLps;
             SelectAfterGenerate = s.SelectAfterGenerate;
         }
 
@@ -395,6 +430,9 @@ namespace SmartMepRouter.UI.ViewModels
             IncludeExistingMep = IncludeExistingMep,
             IncludeKeepOutZones = IncludeKeepOutZones,
             IncludeLinks = IncludeLinks,
+            SoftKeepOutZones = SoftKeepOutZones,
+            ZonePenalty = ZonePenalty,
+            DesignFlowLps = DesignFlowLps,
             SelectAfterGenerate = SelectAfterGenerate
         };
 

@@ -40,6 +40,9 @@ namespace SmartMepRouter.Core.Connectors
         /// <summary>Identifier of the owner element hosting this connector.</summary>
         public string OwnerElementId { get; set; } = string.Empty;
 
+        /// <summary>Design flow at the connector in cubic feet per second (Revit internal units); 0 = unknown.</summary>
+        public double FlowCfs { get; set; }
+
         /// <summary>Constructs a default connector descriptor.</summary>
         public ConnectorInfo() { }
 

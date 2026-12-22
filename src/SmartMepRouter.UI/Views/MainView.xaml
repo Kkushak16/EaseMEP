@@ -141,6 +141,7 @@
 
         <CheckBox Grid.Row="2" Grid.Column="0" Content="Existing MEP / Equipment" IsChecked="{Binding IncludeExistingMep}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Fittings, accessories, cable trays, conduits and mechanical equipment already in the model." />
         <CheckBox Grid.Row="2" Grid.Column="1" Content="Keep-out Zones" IsChecked="{Binding IncludeKeepOutZones}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Generic models, including zones drawn with the Keep-Out Zone tool." />
+        <CheckBox Grid.Row="3" Grid.Column="1" Content="Soft Zones (avoid, not block)" IsChecked="{Binding SoftKeepOutZones}" IsEnabled="{Binding IncludeKeepOutZones}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="EaseMEP keep-out zones add cost instead of blocking: the route goes around them when it can, and through them only when there is no other way." />
         <CheckBox Grid.Row="3" Grid.Column="0" Content="Linked Models" IsChecked="{Binding IncludeLinks}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" ToolTip="Structural / architectural links (loaded links only)." />
         <CheckBox Grid.Row="0" Grid.Column="0" Content="Structural Columns" IsChecked="{Binding IncludeColumns}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" />
         <CheckBox Grid.Row="0" Grid.Column="1" Content="Shear / Core Walls" IsChecked="{Binding IncludeWalls}" Margin="0,4" Foreground="{DynamicResource Brush.Text.Primary}" />
@@ -177,6 +178,40 @@
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
           <TextBox Text="{Binding PipeSlopePercent, UpdateSourceTrigger=LostFocus}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
           <TextBlock Text="%" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
+        </StackPanel>
+      </DockPanel>
+      <DockPanel LastChildFill="False" Margin="0,4,0,0" ToolTip="Extra cost per foot inside a soft zone, as a multiple of the length cost. 5 = a foot inside costs as much as 6 feet outside.">
+        <DockPanel.Style>
+          <Style TargetType="DockPanel">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding SoftKeepOutZones}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DockPanel.Style>
+        <TextBlock Text="Zone Avoidance Cost" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <TextBox Text="{Binding ZonePenalty, UpdateSourceTrigger=LostFocus}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
+          <TextBlock Text="×" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
+        </StackPanel>
+      </DockPanel>
+      <DockPanel LastChildFill="False" Margin="0,4,0,0" ToolTip="Flow for the pressure-drop estimate shown in the status log. 0 = read it from the start connector.">
+        <DockPanel.Style>
+          <Style TargetType="DockPanel">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsCableTrayDiscipline}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DockPanel.Style>
+        <TextBlock Text="Design Flow (0 = from connector)" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" />
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <TextBox Text="{Binding DesignFlowLps, UpdateSourceTrigger=LostFocus}" Width="70" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Right" Padding="6,2" Background="{DynamicResource Brush.Surface.Default}" Foreground="{DynamicResource Brush.Text.Primary}" BorderBrush="{DynamicResource Brush.Border.Default}" />
+          <TextBlock Text="L/s" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource Brush.Text.Tertiary}" />
         </StackPanel>
       </DockPanel>
       <TextBlock Text="{Binding ClearanceError}" Foreground="{DynamicResource Brush.Status.Error}" FontSize="11" HorizontalAlignment="Right" Margin="0,2,0,0">

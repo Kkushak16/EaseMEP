@@ -165,6 +165,16 @@ namespace SmartMepRouter.Revit.Extraction
                     // Connector does not expose a system type for its domain.
                 }
 
+                double flow = 0.0;
+                try
+                {
+                    if (conn.Domain == Domain.DomainHvac || conn.Domain == Domain.DomainPiping) flow = conn.Flow;
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                {
+                    // Flow is not defined for this connector.
+                }
+
                 MepDiscipline discipline = MepDiscipline.Duct;
                 switch (conn.Domain)
                 {
@@ -192,7 +202,8 @@ namespace SmartMepRouter.Revit.Extraction
                     Discipline = discipline,
                     SystemTypeId = systemTypeIdStr,
                     SystemClassification = classification,
-                    OwnerElementId = ownerId
+                    OwnerElementId = ownerId,
+                    FlowCfs = flow
                 };
             }
             catch
