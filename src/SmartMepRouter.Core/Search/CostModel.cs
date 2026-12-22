@@ -40,6 +40,12 @@ namespace SmartMepRouter.Core.Search
         public double EndStubLengthFeet { get; set; } = 0.0;
 
         /// <summary>
+        /// Soft constraints: regions that cost extra to route through but are not blocked.
+        /// Overlapping zones add up.
+        /// </summary>
+        public System.Collections.Generic.List<CostZone> CostZones { get; set; } = new System.Collections.Generic.List<CostZone>();
+
+        /// <summary>
         /// Calibrates cell run constraints based on the grid cell size in decimal feet.
         /// </summary>
         public void ApplyCellSize(double cellSizeFeet)
@@ -110,7 +116,8 @@ namespace SmartMepRouter.Core.Search
                 MaxNodesToExpand = MaxNodesToExpand,
                 MinStraightLengthFeet = MinStraightLengthFeet,
                 StartStubLengthFeet = StartStubLengthFeet,
-                EndStubLengthFeet = EndStubLengthFeet
+                EndStubLengthFeet = EndStubLengthFeet,
+                CostZones = new System.Collections.Generic.List<CostZone>(CostZones)
             };
         }
     }

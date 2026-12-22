@@ -1,0 +1,19 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-tests:
+    # The test project targets net8.0-windows (WPF smoke tests), so it needs a Windows runner.
+    # The Revit add-in is not built here: it needs the Revit API assemblies.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test tests/SmartMepRouter.Core.Tests --configuration Release
+      - run: dotnet build tests/SmartMepRouter.Bench --configuration Release

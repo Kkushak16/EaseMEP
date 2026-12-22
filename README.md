@@ -67,6 +67,15 @@ Given a start connector (e.g. an AHU discharge) and an end connector (e.g. an ai
   - Automatic discipline identification from Revit connector domains (`DomainHvac`, `DomainPiping`, `DomainCableTrayConduit`).
   - Native Revit elbow fitting insertion across all three disciplines in an atomic transaction.
 
+- 🧭 **Soft-Cost Zones (Avoid Without Blocking)**
+  - `CostZone` adds an extra cost per foot inside a region (above an electrical room, a congested riser, a band kept for another trade) instead of a hard block.
+  - Penalties are never negative, so the A\* heuristic stays admissible and routes stay optimal. Overlapping zones add up.
+
+- 💨 **Duct & Pipe Sizing + Pressure Drop (`SmartMepRouter.Core.Sizing`)**
+  - Darcy-Weisbach friction with the Swamee-Jain friction factor, Huebscher equivalent diameter for rectangular ducts.
+  - Equal-friction sizing (`SizeRound`, `SizeRectangularForWidth` to fit a fixed depth under a beam).
+  - `RunPressureDrop` scores a routed path: straight friction + elbow losses with the ASHRAE angle factor (a 45° turn costs 60 % of a 90°).
+
 - 📊 **Built-In Scientific Benchmark Suite**
   - Headless 50-scene synthetic benchmark testing maze-like obstacles, tight structural gaps, and rotated OBBs.
   - Produces structured JSON run metrics (`RunMetrics.cs`) comparing against plain rectilinear A*.
@@ -274,6 +283,8 @@ Open the **EaseMEP** tab. It has three panels:
 - [x] **Phase 8 — Hardening & Failure Diagnostics** (Root-cause blocking element ID reporting, corridor widening retry)
 - [x] **Phase 9 — Paper & Evaluation Gate** (Real Revit BIM scenarios, ablations, Paper Gate GO)
 - [x] **Phase 10 — Packaging & Demo** (1-click installer, demo video script, pitch notes)
+- [x] **Phase 13 — Soft-Cost Zones, Hydraulic Sizing & CI** (`CostZone`, `Hydraulics`, GitHub Actions running the Core tests)
+- [ ] **Next** — show pressure drop and zone picking in the Revit dialog; rip-up-and-reroute for batch runs; Revit 2027 code signing
 
 ---
 

@@ -160,6 +160,7 @@ namespace SmartMepRouter.Core.Search
             long spanY = (long)maxCell.Y - minCell.Y + 1;
 
             double[] moveCost = BuildMoveCostTable(cellSize);
+            ZoneRange[] zones = BuildZoneRanges(grid);
             var heuristic = new Heuristic(_costModel, goalCell, expectedGoalArrivalDir, cellSize);
 
             int startStubCells = _costModel.StartStubCells;
@@ -308,6 +309,17 @@ namespace SmartMepRouter.Core.Search
                         : 1;
 
                     double newG = currentG + moveCost[transition];
+                    // Zone penalties are >= 0, so the heuristic stays admissible.
+                    for (int z = 0; z < zones.Length; z++)
+                    {
+                        ref ZoneRange zr = ref zones[z];
+                        if (nextCell.X >= zr.MinX && nextCell.X <= zr.MaxX &&
+                            nextCell.Y >= zr.MinY && nextCell.Y <= zr.MaxY &&
+                            nextCell.Z >= zr.MinZ && nextCell.Z <= zr.MaxZ)
+                        {
+                            newG += zr.PenaltyPerFoot * StepRatio[d] * cellSize;
+                        }
+                    }
                     long nextKey = PackState(nextCell, nextDir, nextRun, minCell, spanX, spanY, runStride);
 
                     if (bestNodeForState.TryGetValue(nextKey, out int existingIndex) &&
@@ -436,6 +448,35 @@ namespace SmartMepRouter.Core.Search
                 }
             }
             return table;
+        }
+
+        private struct ZoneRange
+        {
+            public int MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
+            public double PenaltyPerFoot;
+        }
+
+        /// <summary>Converts cost zones to inclusive cell ranges (cells whose centre lies in the zone).</summary>
+        private ZoneRange[] BuildZoneRanges(SparseGrid grid)
+        {
+            var list = _costModel.CostZones;
+            if (list == null || list.Count == 0) return Array.Empty<ZoneRange>();
+
+            var ranges = new List<ZoneRange>(list.Count);
+            double cs = grid.CellSizeFeet;
+            foreach (var zone in list)
+            {
+                if (zone == null || zone.PenaltyPerFoot <= 0.0) continue;
+                Vec3 lo = zone.Bounds.Min, hi = zone.Bounds.Max, o = grid.Origin;
+                ranges.Add(new ZoneRange
+                {
+                    MinX = (int)Math.Ceiling((lo.X - o.X) / cs), MaxX = (int)Math.Floor((hi.X - o.X) / cs),
+                    MinY = (int)Math.Ceiling((lo.Y - o.Y) / cs), MaxY = (int)Math.Floor((hi.Y - o.Y) / cs),
+                    MinZ = (int)Math.Ceiling((lo.Z - o.Z) / cs), MaxZ = (int)Math.Floor((hi.Z - o.Z) / cs),
+                    PenaltyPerFoot = zone.PenaltyPerFoot
+                });
+            }
+            return ranges.ToArray();
         }
 
         private static IReadOnlyList<string> GetBlockingObstaclesNear(SparseGrid grid, GridCell fromCell, GridCell toCell)
