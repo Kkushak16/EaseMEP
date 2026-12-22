@@ -1,8 +1,8 @@
 {
   "SmartMepRouter.sln": {
-    "mtime": 1791212279.2625115,
-    "seen": 1791395116.9971561,
-    "ast_hash": "ac5e68f8c640e72e76e2ba555403483f",
+    "mtime": 1796554937.7079694,
+    "seen": 1797975777.1422782,
+    "ast_hash": "608b53e92a24296e5d36c57c49548c56",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Connectors/ConnectorInfo.cs": {
@@ -35,12 +35,6 @@
     "ast_hash": "8577ade79d0e05c0e8b62952f380edee",
     "semantic_hash": ""
   },
-  "src/SmartMepRouter.Core/Metrics/MetricsWriter.cs": {
-    "mtime": 1791220089.0976448,
-    "seen": 1791395116.997166,
-    "ast_hash": "b7d72673c7c721a484680352538ebee3",
-    "semantic_hash": ""
-  },
   "src/SmartMepRouter.Core/Metrics/RunMetrics.cs": {
     "mtime": 1791220083.2311532,
     "seen": 1791395116.9971666,
@@ -48,9 +42,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Post/EndpointAligner.cs": {
-    "mtime": 1791399721.660741,
-    "seen": 1791655732.0201857,
-    "ast_hash": "1432bac4208c8168d3f5fb149300efca",
+    "mtime": 1796554937.7137268,
+    "seen": 1797975777.142321,
+    "ast_hash": "85497d982384c646f4eb6fb4f45f72fb",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Post/PathSimplifier.cs": {
@@ -83,12 +77,6 @@
     "ast_hash": "5e07ad450e387834327c9b60d7f2bc1d",
     "semantic_hash": ""
   },
-  "src/SmartMepRouter.Core/Scenes/SceneLoader.cs": {
-    "mtime": 1791220065.566765,
-    "seen": 1791395116.9971716,
-    "ast_hash": "0068bc199d72d0a9a10984c09db63812",
-    "semantic_hash": ""
-  },
   "src/SmartMepRouter.Core/Search/BaselineRouter.cs": {
     "mtime": 1791220098.969277,
     "seen": 1791395116.997172,
@@ -96,9 +84,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Search/CostModel.cs": {
-    "mtime": 1791655596.791223,
-    "seen": 1791655732.0202036,
-    "ast_hash": "510f4b48805bbfdb41c58d263550f273",
+    "mtime": 1797975648.3317573,
+    "seen": 1797975777.142342,
+    "ast_hash": "f51809dff7c256814878b5679e561ff6",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Search/Direction3D.cs": {
@@ -126,9 +114,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Search/Router.cs": {
-    "mtime": 1791399704.8210897,
-    "seen": 1791655732.02021,
-    "ast_hash": "121c4ff68d9ed8fd7d91ea1cb59bb5aa",
+    "mtime": 1797975662.0533943,
+    "seen": 1797975777.1423504,
+    "ast_hash": "73bbbe90bf421154806ad1766e346418",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Search/RoutingStatus.cs": {
@@ -138,15 +126,15 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/SmartMepRouter.Core.csproj": {
-    "mtime": 1791220029.6284645,
-    "seen": 1791395116.9971783,
-    "ast_hash": "279868d71303e9e2ae37f6c387bfda19",
+    "mtime": 1796554937.719913,
+    "seen": 1797975777.142354,
+    "ast_hash": "deea9ae19d95ff568ed7af837bceb903",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Spatial/BoxObstacle.cs": {
-    "mtime": 1791395562.2711668,
-    "seen": 1791396932.6602523,
-    "ast_hash": "a154e387b285667d1f93c82e601c5ce0",
+    "mtime": 1796554937.721417,
+    "seen": 1797975777.1423552,
+    "ast_hash": "2f2dc31a20436185d83f7e64de0128db",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Spatial/CollisionVerifier.cs": {
@@ -168,21 +156,21 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Spatial/ObbObstacle.cs": {
-    "mtime": 1791395577.8305743,
-    "seen": 1791396932.6602588,
-    "ast_hash": "beb3e2d816361786272035bb333a464a",
+    "mtime": 1796554937.7224307,
+    "seen": 1797975777.142361,
+    "ast_hash": "54af1e56cab98470ff0501cdd79a62b9",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Spatial/SparseGrid.cs": {
-    "mtime": 1791399614.9959452,
-    "seen": 1791655732.0202205,
-    "ast_hash": "02dcbb05f3f0fade435cf6b83b63b661",
+    "mtime": 1796554937.7249522,
+    "seen": 1797975777.142362,
+    "ast_hash": "4ade62213cef2266bb64751ab278c5f1",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/App.cs": {
-    "mtime": 1791223504.046492,
-    "seen": 1791395116.9971836,
-    "ast_hash": "9d8fdca2c2fc932f27dfe7b3f8d8654d",
+    "mtime": 1796554937.7279546,
+    "seen": 1797975777.1423666,
+    "ast_hash": "c9ac6475d87688a7a6f0d5127ed27bb0",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Commands/RoutingCommand.cs": {
@@ -198,9 +186,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Controller/PickedConnector.cs": {
-    "mtime": 1791394978.3544068,
-    "seen": 1791395116.9971852,
-    "ast_hash": "91019a25efca340a916294eca572f127",
+    "mtime": 1796554937.7389982,
+    "seen": 1797975777.1423824,
+    "ast_hash": "8ee60de5e1f647eb2614ff1432e46188",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Controller/RevitActionHandler.cs": {
@@ -210,15 +198,15 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Controller/RoutingController.cs": {
-    "mtime": 1791657149.2294545,
-    "seen": 1791657407.7980447,
-    "ast_hash": "38dc126721d9e9320b15e0c82aa5724b",
+    "mtime": 1796554937.7399993,
+    "seen": 1797975777.1423852,
+    "ast_hash": "22c36b1cef95d3408de56204dc43d3ec",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/DuctBuilder.cs": {
-    "mtime": 1791655689.5688498,
-    "seen": 1791655732.0202312,
-    "ast_hash": "3613f7e27a413ada3ed4092f2b0d7f18",
+    "mtime": 1796554937.7440133,
+    "seen": 1797975777.1423903,
+    "ast_hash": "f12ea7a6b90395679e69680f3bf40c22",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/DuctCreationOptions.cs": {
@@ -234,27 +222,27 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/DuctSystemResolver.cs": {
-    "mtime": 1791228976.7370396,
-    "seen": 1791395116.9971893,
-    "ast_hash": "d75bdadc04a38687ecf796a6b157a43b",
+    "mtime": 1796554937.7460234,
+    "seen": 1797975777.1423943,
+    "ast_hash": "c0b47af8fc8db53ecfb2144c95f9d4ae",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/RoutingFailuresPreprocessor.cs": {
-    "mtime": 1791396642.7696207,
-    "seen": 1791396932.6602783,
-    "ast_hash": "d21c037117cf50c256762cd21bb28644",
+    "mtime": 1796554937.751417,
+    "seen": 1797975777.1424007,
+    "ast_hash": "1cae4032435d045981b74cbc085a5acf",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/ConnectorReader.cs": {
-    "mtime": 1791656969.4920669,
-    "seen": 1791657407.7980552,
-    "ast_hash": "217c7bce1afc420a2c91d7dc545584e5",
+    "mtime": 1796554937.752431,
+    "seen": 1797975777.142402,
+    "ast_hash": "1009c8f5fb8c40b7aecdd3c73c058d72",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/ExtractionOptions.cs": {
-    "mtime": 1791395797.1760821,
-    "seen": 1791396932.6602812,
-    "ast_hash": "996a1deb43aab065144a1381b635cbc2",
+    "mtime": 1796554937.7539437,
+    "seen": 1797975777.1424034,
+    "ast_hash": "aef94d14f5fc13b458a9a26d26149bb3",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/ExtractionResult.cs": {
@@ -270,21 +258,21 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/HostObstacleExtractor.cs": {
-    "mtime": 1791395232.5671666,
-    "seen": 1791396932.6602862,
-    "ast_hash": "97a16ba3c3c4c3593ef481d2e3d039a8",
+    "mtime": 1796554937.7549546,
+    "seen": 1797975777.1424074,
+    "ast_hash": "46e89b9de6809861dec642e8e86153b0",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/LinkObstacleExtractor.cs": {
-    "mtime": 1791227743.9418328,
-    "seen": 1791395116.9971948,
-    "ast_hash": "1d9519e35e2c6f9d9c7d8092fd3da207",
+    "mtime": 1796554937.755952,
+    "seen": 1797975777.1424088,
+    "ast_hash": "a385253a71aa895d5d30a887e6afcfe1",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/ObstacleExtractor.cs": {
-    "mtime": 1791227754.8145576,
-    "seen": 1791395116.9971952,
-    "ast_hash": "c8450bc82090d2eeb6223914619127f9",
+    "mtime": 1796554937.7571392,
+    "seen": 1797975777.1424105,
+    "ast_hash": "3681710d62f2ce7b03011fd5cf37fa82",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Extraction/SearchCorridorBuilder.cs": {
@@ -306,9 +294,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/SmartMepRouter.Revit.csproj": {
-    "mtime": 1791223524.2328515,
-    "seen": 1791395116.997198,
-    "ast_hash": "19e70e77faf4cb15a722eff7c017cc34",
+    "mtime": 1796554937.7671828,
+    "seen": 1797975777.1424246,
+    "ast_hash": "737f3074d46376bb37f3c0f4c9899fb5",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/Settings/SettingsStore.cs": {
@@ -318,9 +306,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/Settings/UserSettings.cs": {
-    "mtime": 1791657060.7424188,
-    "seen": 1791657407.7980666,
-    "ast_hash": "d2089860ad7a6d8fa9357f49ac50b1de",
+    "mtime": 1796554937.7681835,
+    "seen": 1797975777.1424272,
+    "ast_hash": "b78c5b275e15a826bd0551fa57356780",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/SmartMepRouter.UI.csproj": {
@@ -336,21 +324,21 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/ViewModels/MainViewModel.cs": {
-    "mtime": 1791657089.9007277,
-    "seen": 1791657407.7980702,
-    "ast_hash": "73085703bb1a453f1d33dd8d6e156928",
+    "mtime": 1796554937.7691908,
+    "seen": 1797975777.1424325,
+    "ast_hash": "039d456b79f33ed5076df2abcf697f85",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/Views/MainView.xaml": {
-    "mtime": 1791657113.9644086,
-    "seen": 1791657407.7980714,
-    "ast_hash": "ff1782b89e1c0682621deea9412d3eeb",
+    "mtime": 1796554937.7701921,
+    "seen": 1797975777.1424336,
+    "ast_hash": "a0a01ed79553731b0e9101f2d4ae637b",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/Views/MainView.xaml.cs": {
-    "mtime": 1791395292.901217,
-    "seen": 1791396932.6603124,
-    "ast_hash": "3904bdec55064596e82314c3174bd14f",
+    "mtime": 1796554937.7711954,
+    "seen": 1797975777.1424348,
+    "ast_hash": "f43ea5321ae5cef7932f80c7e00776a4",
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Bench/Program.cs": {
@@ -360,9 +348,9 @@
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Bench/SmartMepRouter.Bench.csproj": {
-    "mtime": 1791212252.4894605,
-    "seen": 1791395116.997205,
-    "ast_hash": "a2c0ed1fa5843bb6240d7cc4e3e7fb2f",
+    "mtime": 1796554937.772195,
+    "seen": 1797975777.1424372,
+    "ast_hash": "6e1d720a3a6536b2a050d9097e019b91",
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Core.Tests/CancellationAndSettingsTests.cs": {
@@ -426,9 +414,9 @@
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Core.Tests/SmartMepRouter.Core.Tests.csproj": {
-    "mtime": 1791395047.125007,
-    "seen": 1791395116.997213,
-    "ast_hash": "77ff505895119843cc175ba017df18f7",
+    "mtime": 1796554937.7767239,
+    "seen": 1797975777.1424644,
+    "ast_hash": "f9795ae5ba70d710c716218741305e80",
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Core.Tests/UnitsTests.cs": {
@@ -438,9 +426,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1791664000.0473254,
-    "seen": 1791664142.0334766,
-    "ast_hash": "fb5eccaf0576b09c28d5311d17a6b70d",
+    "mtime": 1797975756.2405527,
+    "seen": 1797975777.1424756,
+    "ast_hash": "652c2391ebdf0d454a518a39253ac4c1",
     "semantic_hash": ""
   },
   "architecture.md": {
@@ -504,9 +492,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Search/CorridorWideningRouter.cs": {
-    "mtime": 1791396612.607049,
-    "seen": 1791396932.6602368,
-    "ast_hash": "564a16d3570d1687ffe79e7888dec00a",
+    "mtime": 1796554937.7167554,
+    "seen": 1797975777.1423407,
+    "ast_hash": "b8e129035ea79118861f8b02bbc2af08",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.UI/Themes/Tokens.Light.xaml": {
@@ -594,9 +582,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/CableTrayBuilder.cs": {
-    "mtime": 1791657044.7546782,
-    "seen": 1791657407.7980454,
-    "ast_hash": "909cf4d4bd7399f40a1e918cefd755d3",
+    "mtime": 1796554937.7409985,
+    "seen": 1797975777.1423867,
+    "ast_hash": "2a49ee2319dc08fa0e19b059689b0efc",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/CableTrayCreationOptions.cs": {
@@ -606,15 +594,15 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/CableTraySystemResolver.cs": {
-    "mtime": 1791657021.5616279,
-    "seen": 1791657407.798047,
-    "ast_hash": "597267d87aec6cccc7636a765b1c08e0",
+    "mtime": 1796554937.7425063,
+    "seen": 1797975777.1423893,
+    "ast_hash": "4988165c6c2f87311c9157f5e1342386",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/PipeBuilder.cs": {
-    "mtime": 1791657010.2746553,
-    "seen": 1791657407.7980516,
-    "ast_hash": "90081e7cd560dab6376c930decb1dd42",
+    "mtime": 1796554937.7480288,
+    "seen": 1797975777.142397,
+    "ast_hash": "8a5e107ecea6b97b9dcdff7d5619f71b",
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/PipeCreationOptions.cs": {
@@ -624,9 +612,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Revit/Creation/PipeSystemResolver.cs": {
-    "mtime": 1791656980.185744,
-    "seen": 1791657407.798053,
-    "ast_hash": "06fb7e029f9f0191bf76d2666d110b11",
+    "mtime": 1796554937.750043,
+    "seen": 1797975777.1423995,
+    "ast_hash": "133d5203f2b0c59c7bce8bd5159c2f03",
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Core.Tests/MultiDisciplineRoutingTests.cs": {
@@ -636,9 +624,9 @@
     "semantic_hash": ""
   },
   "src/SmartMepRouter.Core/Spatial/SpatialHash3D.cs": {
-    "mtime": 1791657800.8488421,
-    "seen": 1791657914.629387,
-    "ast_hash": "d45b75b1b100cb72e52898ddd5a6ce89",
+    "mtime": 1796554937.7259524,
+    "seen": 1797975777.1423635,
+    "ast_hash": "35aa04ca91678933b3c7389a6d9bc351",
     "semantic_hash": ""
   },
   "tests/SmartMepRouter.Core.Tests/SpatialHash3DTests.cs": {
@@ -657,6 +645,246 @@
     "mtime": 1791663051.742656,
     "seen": 1791664142.0335066,
     "ast_hash": "2252a36bb9e2f1afee297e1007ed1e9a",
+    "semantic_hash": ""
+  },
+  "scripts/revit-selftest.ps1": {
+    "mtime": 1797365557.9430935,
+    "seen": 1797975777.142292,
+    "ast_hash": "70e77c83f395fd8c9d53de0e64911553",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core.Json/MetricsWriter.cs": {
+    "mtime": 1796554937.7102063,
+    "seen": 1797975777.1422975,
+    "ast_hash": "9098c113c75a2540768359e777cd73ed",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core.Json/SceneLoader.cs": {
+    "mtime": 1796554937.7112134,
+    "seen": 1797975777.1422992,
+    "ast_hash": "adcbfb7e3b5c7ef5a67b177664e95cdc",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core.Json/SmartMepRouter.Core.Json.csproj": {
+    "mtime": 1796554937.7122185,
+    "seen": 1797975777.142301,
+    "ast_hash": "ff3210481dc27ed4387d84c40c43e6d8",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core/Post/SlopeShaper.cs": {
+    "mtime": 1796554937.7137268,
+    "seen": 1797975777.1423254,
+    "ast_hash": "6129c41cf7d976032b0ef75c33d1e1fa",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core/Search/BatchRouter.cs": {
+    "mtime": 1796554937.7147439,
+    "seen": 1797975777.142339,
+    "ast_hash": "b49df5eb9db359fd98a32567662fe4cc",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core/Search/CostZone.cs": {
+    "mtime": 1797975645.2823606,
+    "seen": 1797975777.1423435,
+    "ast_hash": "d923f8895bd007a19013992b918fcbd8",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Core/Sizing/Hydraulics.cs": {
+    "mtime": 1797975702.2000716,
+    "seen": 1797975777.1423526,
+    "ast_hash": "a08b875c6fb6e15fad0d1b83c729dac1",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/AboutCommand.cs": {
+    "mtime": 1796554937.7289643,
+    "seen": 1797975777.1423678,
+    "ast_hash": "12b23e868ff14db3c7bd66175cb9583c",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/AutoHangersCommand.cs": {
+    "mtime": 1796554937.7299633,
+    "seen": 1797975777.142369,
+    "ast_hash": "68734ccfc058a09e0d201514d2aa4ef2",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/AutoSleevesCommand.cs": {
+    "mtime": 1796554937.7309616,
+    "seen": 1797975777.14237,
+    "ast_hash": "80bce007b854d99296d5bbea7186a0cc",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/BatchRouteCommand.cs": {
+    "mtime": 1796554937.731966,
+    "seen": 1797975777.1423714,
+    "ast_hash": "d5c0c7fc61957e0d12c38eed999174a4",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/ClashCheckCommand.cs": {
+    "mtime": 1796554937.7329617,
+    "seen": 1797975777.1423724,
+    "ast_hash": "1bae6a1c4bd9ab42d697a1ea03f883fc",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/CommandHelpers.cs": {
+    "mtime": 1796554937.7344718,
+    "seen": 1797975777.1423733,
+    "ast_hash": "a31f757a987ff4d355f273c6adc25b94",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/ConnectToMainCommand.cs": {
+    "mtime": 1796554937.7354817,
+    "seen": 1797975777.1423748,
+    "ast_hash": "af636ca99a172ba8a413ad1b1e6f400f",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/KeepOutZoneCommand.cs": {
+    "mtime": 1796554937.7354817,
+    "seen": 1797975777.1423757,
+    "ast_hash": "c012d7039e1d81fa30d821424425feb9",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/OpenConnectorsCommand.cs": {
+    "mtime": 1796554937.7364802,
+    "seen": 1797975777.142377,
+    "ast_hash": "efb58363979d33dfb2e23644a90421ee",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Commands/QuickRouteCommand.cs": {
+    "mtime": 1796554937.7379897,
+    "seen": 1797975777.142378,
+    "ast_hash": "1f78c1ded5c13c18cb1af7a1442df831",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Creation/MepRouteAssembler.cs": {
+    "mtime": 1796554937.747029,
+    "seen": 1797975777.1423957,
+    "ast_hash": "dc054caf330c7e56341df4bc44882ed4",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/RibbonIcons.cs": {
+    "mtime": 1796554937.7581406,
+    "seen": 1797975777.1424165,
+    "ast_hash": "d070674beadb76d91f758c760afbf1fa",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/ConnectToMainService.cs": {
+    "mtime": 1796554937.7596521,
+    "seen": 1797975777.1424177,
+    "ast_hash": "996d5ead437c73ec12cc4b956fcbb05f",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/HangerService.cs": {
+    "mtime": 1796554937.7616637,
+    "seen": 1797975777.1424186,
+    "ast_hash": "2b8806a633189a5b88ef2d897f94fe07",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/RouteEngine.cs": {
+    "mtime": 1796554937.7626615,
+    "seen": 1797975777.1424198,
+    "ast_hash": "133fc72df06712dc82c90ee8cb6ddccd",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/RouteSettings.cs": {
+    "mtime": 1796554937.7641728,
+    "seen": 1797975777.1424208,
+    "ast_hash": "ed1528accd078a3b628bc8f6bf8727d9",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/SleeveService.cs": {
+    "mtime": 1796554937.7651844,
+    "seen": 1797975777.142422,
+    "ast_hash": "26711b9c666bcbc23f75b5cd7ca56c57",
+    "semantic_hash": ""
+  },
+  "src/SmartMepRouter.Revit/Services/StructureIndex.cs": {
+    "mtime": 1796554937.7661843,
+    "seen": 1797975777.1424236,
+    "ast_hash": "a3ad3781082d12c836c9db266d31547a",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.Core.Tests/AuditRegressionTests.cs": {
+    "mtime": 1796554937.7737072,
+    "seen": 1797975777.1424384,
+    "ast_hash": "c4f780025b73eaa4f24de94235e058f5",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.Core.Tests/BatchRouterTests.cs": {
+    "mtime": 1796554937.7747176,
+    "seen": 1797975777.1424394,
+    "ast_hash": "b11d33b057fd6100f919e2a0862efaa7",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.Core.Tests/CostZoneAndHydraulicsTests.cs": {
+    "mtime": 1797975727.0341935,
+    "seen": 1797975777.142442,
+    "ast_hash": "22c06861ef4bb28e8f7f89e70ea82c79",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.Core.Tests/SlopeShaperTests.cs": {
+    "mtime": 1796554937.775741,
+    "seen": 1797975777.1424627,
+    "ast_hash": "f4e1c82532e373fa3815de0d13bcb22e",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.Core.Tests/UiSmokeTests.cs": {
+    "mtime": 1796554937.7782364,
+    "seen": 1797975777.142467,
+    "ast_hash": "abc8c05b073165c103e19167856d7dff",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.RevitSelfTest/Capture.cs": {
+    "mtime": 1797366892.7468941,
+    "seen": 1797975777.14247,
+    "ast_hash": "1b085d94caa43cd8f62db2750fa40d3a",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.RevitSelfTest/Scene.cs": {
+    "mtime": 1796554937.7802546,
+    "seen": 1797975777.1424708,
+    "ast_hash": "5b97c80ab24fb21c3b46b663870eb724",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.RevitSelfTest/SelfTestApp.cs": {
+    "mtime": 1797365557.9420738,
+    "seen": 1797975777.1424723,
+    "ast_hash": "9aade16ce3c5e51b8a34f5ac88de85a1",
+    "semantic_hash": ""
+  },
+  "tests/SmartMepRouter.RevitSelfTest/SmartMepRouter.RevitSelfTest.csproj": {
+    "mtime": 1796554937.7822526,
+    "seen": 1797975777.1424732,
+    "ast_hash": "3582950066e34cd9ae52ce4615d91a42",
+    "semantic_hash": ""
+  },
+  ".github/workflows/ci.yml": {
+    "mtime": 1797975744.8466556,
+    "seen": 1797975777.1424742,
+    "ast_hash": "ca741f81ca5383c4cd3457da061aad00",
+    "semantic_hash": ""
+  },
+  "docs/EaseMEP_Research_Paper.pdf": {
+    "mtime": 1797267087.8209767,
+    "seen": 1797975777.1424906,
+    "ast_hash": "e28df98a4ae602891189e3e50a60db80",
+    "semantic_hash": ""
+  },
+  "docs/images/architecture.png": {
+    "mtime": 1797266657.2796254,
+    "seen": 1797975777.1424916,
+    "ast_hash": "9b80da34e7b4e320f61af31accdf5b6f",
+    "semantic_hash": ""
+  },
+  "docs/images/easemep_demo.webp": {
+    "mtime": 1797365484.7777417,
+    "seen": 1797975777.1424928,
+    "ast_hash": "ee0af3d640a33186d48f358aedf02a1d",
+    "semantic_hash": ""
+  },
+  "prod demo/EaseMEP_Demo_v2.mp4": {
+    "mtime": 1797365103.828785,
+    "seen": 1797975777.1424952,
+    "ast_hash": "d72208a3b6ce9c2cce1e24f63d0d5407",
     "semantic_hash": ""
   }
 }

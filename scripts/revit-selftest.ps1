@@ -8,7 +8,7 @@
   Revit asks whether to load the unsigned test add-in (and EaseMEP, unless you chose "Always Load" before):
   click "Load Once" (or "Always Load") when the prompt appears. The script does not change trust settings.
 
-  Usage:  powershell -ExecutionPolicy Bypass -File scripts\revit-selftest.ps1 [-RevitDir "D:\Apps\Revit 2027"] [-TimeoutMinutes 15]
+  Usage:  powershell -ExecutionPolicy Bypass -File scripts\revit-selftest.ps1 [-RevitDir "D:\Apps\Revit 2027"] [-TimeoutMinutes 15] [-CaptureDir C:\out]
 #>
 param(
     [string]$RevitDir = "D:\Apps\Revit 2027",
@@ -16,7 +16,9 @@ param(
     [string]$Model = "Snowdon Towers Sample HVAC.rvt",
     [string[]]$Links = @("Snowdon Towers Sample Architectural.rvt", "Snowdon Towers Sample Structural.rvt"),
     [string]$Dotnet = "D:\dotnet\dotnet.exe",
-    [int]$TimeoutMinutes = 15
+    [int]$TimeoutMinutes = 15,
+    # Demo stills instead of tests: Revit's own ExportImage of a real re-route, written to this folder.
+    [string]$CaptureDir = ""
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -46,6 +48,7 @@ try {
 
     $env:EASEMEP_SELFTEST_OUT = $log
     $env:EASEMEP_SELFTEST_MODEL = Join-Path $work $Model
+    if ($CaptureDir) { New-Item -ItemType Directory -Force $CaptureDir | Out-Null; $env:EASEMEP_CAPTURE_DIR = $CaptureDir }
     $p = Start-Process (Join-Path $RevitDir "Revit.exe") -ArgumentList "/nosplash" -PassThru
 
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
@@ -59,7 +62,7 @@ try {
 }
 finally {
     Remove-Item $manifest -ErrorAction SilentlyContinue
-    Remove-Item Env:\EASEMEP_SELFTEST_OUT, Env:\EASEMEP_SELFTEST_MODEL -ErrorAction SilentlyContinue
+    Remove-Item Env:\EASEMEP_SELFTEST_OUT, Env:\EASEMEP_SELFTEST_MODEL, Env:\EASEMEP_CAPTURE_DIR -ErrorAction SilentlyContinue
 }
 
 if (-not (Test-Path $log)) { Write-Host "No log written - Revit did not reach the test (add-in security prompt answered Do Not Load, or sign-in/licence dialog)."; exit 2 }

@@ -81,6 +81,8 @@ namespace SmartMepRouter.RevitSelfTest
 
             try
             {
+                string? capture = Environment.GetEnvironmentVariable("EASEMEP_CAPTURE_DIR");
+                if (!string.IsNullOrEmpty(capture)) { Capture.Run(doc, capture!); return; }
                 var scene = Scene.Build(doc);
                 TestConnectDuct(doc, scene);
                 TestConnectPipe(doc, scene);
