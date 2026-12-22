@@ -11,6 +11,8 @@ using Autodesk.Revit.DB.Mechanical;
 using Autodesk.Revit.DB.Plumbing;
 using Autodesk.Revit.UI;
 using SmartMepRouter.Core.Connectors;
+using SmartMepRouter.Core.Geometry;
+using SmartMepRouter.Revit.Commands;
 using SmartMepRouter.Revit.Controller;
 using SmartMepRouter.Revit.Creation;
 using SmartMepRouter.Revit.Extraction;
@@ -87,6 +89,8 @@ namespace SmartMepRouter.RevitSelfTest
                 TestConnectDuct(doc, scene);
                 TestConnectPipe(doc, scene);
                 TestSleeves(doc, scene);
+                TestPressureDrop(doc, scene);
+                TestSoftZone(doc, scene);
                 TestRouteOverWall(doc, scene);
                 TestHangers(doc, scene);
                 TestSlopedDrain(doc, scene);
@@ -188,6 +192,120 @@ namespace SmartMepRouter.RevitSelfTest
             }
             Check(through == 0, $"no created duct passes through the wall ({through})");
             Check(a.IsConnected && b.IsConnected, "both ends linked to the new run");
+        }
+
+        /// <summary>Solve-only on the over-the-wall pair with a design flow: the status log must carry a real Pa figure.</summary>
+        private static void TestPressureDrop(Document doc, Scene s)
+        {
+            Line("— Pressure drop (300 L/s design flow) —");
+            var (start, end) = RoutePair(doc, s);
+            RouteSettings settings = Settings().ForConnector(start.Info);
+            settings.DesignFlowLps = 300;
+            RouteOutcome outcome = RouteEngine.Solve(RouteEngine.Prepare(doc, start, end, settings), CancellationToken.None);
+            string msg = outcome.Messages.FirstOrDefault(m => m.StartsWith("Est. pressure drop:", StringComparison.Ordinal)) ?? "";
+            Line("  " + msg);
+            Check(outcome.Success, "route found");
+            var m = System.Text.RegularExpressions.Regex.Match(msg,
+                @"^Est\. pressure drop: (\d+) Pa .*?, 300 L/s, ([\d.]+) m/s", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            Check(m.Success, "pressure-drop line logged with the design flow");
+            if (!m.Success) return;
+            double pa = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            double v = double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+            // 300 L/s through a 300x200 mm duct (equivalent ~0.27 m round) is about 5 m/s.
+            Check(v > 3 && v < 8, $"velocity plausible for 300x200 mm ({v} m/s)");
+            Check(pa > 0 && pa < 500, $"pressure drop plausible for a ~5.5 m run ({pa} Pa)");
+        }
+
+        /// <summary>
+        /// A keep-out zone over the plain route's crossing: soft mode must still solve and keep the centreline
+        /// out of the zone (it detours instead of blocking). The zone is deleted afterwards.
+        /// </summary>
+        private static void TestSoftZone(Document doc, Scene s)
+        {
+            Line("— Soft keep-out zone —");
+            var (start, end) = RoutePair(doc, s);
+            RouteSettings plainSettings = Settings().ForConnector(start.Info);
+            RouteOutcome plain = RouteEngine.Solve(RouteEngine.Prepare(doc, start, end, plainSettings), CancellationToken.None);
+            Check(plain.Success, "plain route found");
+            if (!plain.Success) return;
+
+            // Zone = the highest horizontal leg of the plain route (the one crossing the wall), grown 1.5 ft across.
+            Vec3 a = default, b = default;
+            double top = double.MinValue;
+            for (int i = 1; i < plain.Path.Count; i++)
+            {
+                Vec3 p0 = plain.Path[i - 1], p1 = plain.Path[i];
+                if (Math.Abs(p0.Z - p1.Z) < 1e-6 && p0.Z > top) { top = p0.Z; a = p0; b = p1; }
+            }
+            const double g = 1.5;
+            var zone = new Aabb(
+                new Vec3(Math.Min(a.X, b.X) - (Math.Abs(a.X - b.X) < 1e-6 ? g : 0), Math.Min(a.Y, b.Y) - (Math.Abs(a.Y - b.Y) < 1e-6 ? g : 0), top - g),
+                new Vec3(Math.Max(a.X, b.X) + (Math.Abs(a.X - b.X) < 1e-6 ? g : 0), Math.Max(a.Y, b.Y) + (Math.Abs(a.Y - b.Y) < 1e-6 ? g : 0), top + g));
+            Check(EntersZone(plain.Path, zone), "plain route crosses the zone (test precondition)");
+
+            ElementId zoneId;
+            using (var t = new Transaction(doc, "selftest soft zone"))
+            {
+                t.Start();
+                var lo = zone.Min; var hi = zone.Max;
+                var loop = CurveLoop.Create(new List<Curve>
+                {
+                    Autodesk.Revit.DB.Line.CreateBound(new XYZ(lo.X, lo.Y, lo.Z), new XYZ(hi.X, lo.Y, lo.Z)),
+                    Autodesk.Revit.DB.Line.CreateBound(new XYZ(hi.X, lo.Y, lo.Z), new XYZ(hi.X, hi.Y, lo.Z)),
+                    Autodesk.Revit.DB.Line.CreateBound(new XYZ(hi.X, hi.Y, lo.Z), new XYZ(lo.X, hi.Y, lo.Z)),
+                    Autodesk.Revit.DB.Line.CreateBound(new XYZ(lo.X, hi.Y, lo.Z), new XYZ(lo.X, lo.Y, lo.Z))
+                });
+                Solid solid = GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, XYZ.BasisZ, hi.Z - lo.Z);
+                DirectShape ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel));
+                ds.SetShape(new List<GeometryObject> { solid });
+                ds.Name = KeepOutZoneCommand.ZoneName;
+                zoneId = ds.Id;
+                t.Commit();
+            }
+
+            try
+            {
+                RouteSettings soft = Settings().ForConnector(start.Info);
+                soft.SoftKeepOutZones = true;
+                soft.ZonePenalty = 50;
+                PreparedRoute prepared = RouteEngine.Prepare(doc, start, end, soft);
+                Check(prepared.CostZones.Count == 1, $"zone handed to the cost model, not the obstacle set ({prepared.CostZones.Count})");
+                RouteOutcome outcome = RouteEngine.Solve(prepared, CancellationToken.None);
+                Line("  " + string.Join(" ", outcome.Messages));
+                Check(outcome.Success, "soft-zone route found");
+                if (outcome.Success)
+                {
+                    Check(!EntersZone(outcome.Path, zone), "soft-zone route keeps its centreline out of the zone");
+                    Check(outcome.Messages.Any(msg => msg.StartsWith("Soft keep-out zones: 1", StringComparison.Ordinal)), "status log reports the soft zone");
+                }
+            }
+            finally
+            {
+                using (var t = new Transaction(doc, "selftest remove zone"))
+                {
+                    t.Start();
+                    doc.Delete(zoneId);
+                    t.Commit();
+                }
+            }
+        }
+
+        private static (PickedConnector start, PickedConnector end) RoutePair(Document doc, Scene s)
+        {
+            Connector a = OpenEndNearest(doc, s.RouteA, s.RouteB)!;
+            Connector b = OpenEndNearest(doc, s.RouteB, s.RouteA)!;
+            return (new PickedConnector(s.RouteA, a.Id, ConnectorReader.FromConnector(a, s.RouteA)!, "A"),
+                    new PickedConnector(s.RouteB, b.Id, ConnectorReader.FromConnector(b, s.RouteB)!, "B"));
+        }
+
+        /// <summary>True when any point sampled along the path lies strictly inside the zone (shrunk 0.05 ft).</summary>
+        private static bool EntersZone(IReadOnlyList<Vec3> path, Aabb zone)
+        {
+            var inner = new Aabb(zone.Min + new Vec3(0.05, 0.05, 0.05), zone.Max - new Vec3(0.05, 0.05, 0.05));
+            for (int i = 1; i < path.Count; i++)
+                for (int k = 0; k <= 50; k++)
+                    if (inner.Contains(path[i - 1] + (path[i] - path[i - 1]) * (k / 50.0))) return true;
+            return false;
         }
 
         private static void TestRealModelSleeves(Document doc, Scene s)
